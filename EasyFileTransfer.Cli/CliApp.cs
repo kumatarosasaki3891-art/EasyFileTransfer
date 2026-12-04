@@ -10,7 +10,7 @@ namespace EasyFileTransfer.Cli;
 /// </summary>
 internal static class CliApp
 {
-    internal const string AppVersion = "1.1.0";
+    internal const string AppVersion = "1.2.0";
     internal const string ReleasesUrl = "https://github.com/kumatarosasaki3891-art/EasyFileTransfer/releases";
 
     public static async Task<int> RunAsync(

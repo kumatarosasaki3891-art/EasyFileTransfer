@@ -98,7 +98,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isAboutModalVisible = false;
 
     [ObservableProperty]
-    private string _appVersionText = "Version 1.1.0";
+    private string _appVersionText = "Version 1.2.0";
 
     public ObservableCollection<ReceivedFileInfo> ReceivedFiles { get; } = [];
     public ObservableCollection<SharedFileInfo> SharedFiles { get; } = [];
@@ -158,7 +158,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         StorageSettings.Initialize();
 
         // バージョン取得
-        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.0";
+        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.2.0";
         AppVersionText = $"{Loc.Get("VersionLabel")}: {ver}";
 
         // 言語の初期値設定

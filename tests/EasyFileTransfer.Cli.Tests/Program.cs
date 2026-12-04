@@ -364,7 +364,7 @@ try
     };
 
     var verRes = await RunEftAsync(["--version"], childEnv);
-    Check("eft --version returns 0 and prints v1.1.0", verRes.ExitCode == 0 && verRes.StdOut.Contains("v1.1.0") && verRes.StdOut.Contains("Releases:"));
+    Check("eft --version returns 0 and prints v1.2.0", verRes.ExitCode == 0 && verRes.StdOut.Contains("v1.2.0") && verRes.StdOut.Contains("Releases:"));
 
     var helpDeFromCfgRes = await RunEftAsync(["--help"], childEnv);
     Check("eft --help respects config.json language ('de')",
