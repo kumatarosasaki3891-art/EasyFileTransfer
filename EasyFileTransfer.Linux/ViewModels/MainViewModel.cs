@@ -155,6 +155,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// </summary>
     public MainViewModel()
     {
+        StorageSettings.Initialize();
+
         // バージョン取得
         var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.0";
         AppVersionText = $"{Loc.Get("VersionLabel")}: {ver}";
@@ -173,7 +175,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             AppLanguage.French => 8,
             AppLanguage.Portuguese => 9,
             AppLanguage.Italian => 10,
-            _ => 0
+            AppLanguage.Twi => 11,
+            _ => 1
         };
 
         // 言語変更時の全プロパティ更新
@@ -268,7 +271,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             8 => AppLanguage.French,
             9 => AppLanguage.Portuguese,
             10 => AppLanguage.Italian,
-            _ => AppLanguage.Japanese
+            11 => AppLanguage.Twi,
+            _ => AppLanguage.English
         };
 
         if (Loc.CurrentLanguage != targetLang)

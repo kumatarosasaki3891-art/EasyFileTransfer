@@ -146,6 +146,7 @@
                                     <ComboBoxItem>🇫🇷 Français</ComboBoxItem>
                                     <ComboBoxItem>🇵🇹 Português</ComboBoxItem>
                                     <ComboBoxItem>🇮🇹 Italiano</ComboBoxItem>
+                                    <ComboBoxItem>🇬🇭 Twi (Asante)</ComboBoxItem>
                                 </ComboBox>
                             </StackPanel>
                         </Border>

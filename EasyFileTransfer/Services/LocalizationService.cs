@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace EasyFileTransfer.Services;
 
 /// <summary>
-/// アプリ内で切り替えられる11言語の一覧です。
+/// アプリ内で切り替えられる12言語の一覧です。
 /// </summary>
 public enum AppLanguage
 {
@@ -17,7 +17,8 @@ public enum AppLanguage
     German,
     French,
     Portuguese,
-    Italian
+    Italian,
+    Twi
 }
 
 /// <summary>
@@ -119,6 +120,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
         AppLanguage.French => "fr",
         AppLanguage.Portuguese => "pt",
         AppLanguage.Italian => "it",
+        AppLanguage.Twi => "tw",
         _ => "ja"
     };
 
@@ -127,24 +129,26 @@ public sealed class LocalizationService : INotifyPropertyChanged
     /// </summary>
     public void SetLanguageByCode(string code)
     {
-        CurrentLanguage = (code ?? string.Empty).ToLowerInvariant() switch
+        CurrentLanguage = (code ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant() switch
         {
-            "en" => AppLanguage.English,
+            "ja" or "ja-jp" => AppLanguage.Japanese,
+            "en" or "en-us" or "en-gb" => AppLanguage.English,
             "zh-tw" or "zh-hant" or "zh-hk" => AppLanguage.TraditionalChinese,
             "zh" or "zh-hans" or "zh-cn" => AppLanguage.Chinese,
-            "ko" => AppLanguage.Korean,
-            "vi" or "vie" => AppLanguage.Vietnamese,
-            "es" or "spa" => AppLanguage.Spanish,
-            "de" or "deu" or "ger" => AppLanguage.German,
-            "fr" or "fra" or "fre" => AppLanguage.French,
-            "pt" or "por" => AppLanguage.Portuguese,
-            "it" or "ita" => AppLanguage.Italian,
-            _ => AppLanguage.Japanese
+            "ko" or "ko-kr" => AppLanguage.Korean,
+            "vi" or "vi-vn" or "vie" => AppLanguage.Vietnamese,
+            "es" or "es-es" or "es-mx" or "spa" => AppLanguage.Spanish,
+            "de" or "de-de" or "deu" or "ger" => AppLanguage.German,
+            "fr" or "fr-fr" or "fra" or "fre" => AppLanguage.French,
+            "pt" or "pt-br" or "pt-pt" or "por" => AppLanguage.Portuguese,
+            "it" or "it-it" or "ita" => AppLanguage.Italian,
+            "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => AppLanguage.Twi,
+            _ => AppLanguage.English
         };
     }
 
     /// <summary>
-    /// 初期言語を決める処理です。保存された設定 → OSのUI言語 → 日本語の順で決めています。
+    /// 初期言語を決める処理です。保存された設定 → OSのUI言語（日本語ロケールのみ日本語、それ以外は英語）の順で決めています。
     /// </summary>
     private static AppLanguage LoadInitialLanguage()
     {
@@ -163,39 +167,77 @@ public sealed class LocalizationService : INotifyPropertyChanged
 #endif
             if (!string.IsNullOrWhiteSpace(saved))
             {
-                return saved.ToLowerInvariant() switch
+                AppLanguage? parsedSaved = saved.Trim().Replace('_', '-').ToLowerInvariant() switch
                 {
-                    "en" => AppLanguage.English,
+                    "ja" or "ja-jp" => AppLanguage.Japanese,
+                    "en" or "en-us" or "en-gb" => AppLanguage.English,
                     "zh" or "zh-cn" or "zh-hans" => AppLanguage.Chinese,
-                    "ko" => AppLanguage.Korean,
-                    "zh-tw" or "zh-hant" => AppLanguage.TraditionalChinese,
-                    "vi" or "vie" => AppLanguage.Vietnamese,
-                    "es" => AppLanguage.Spanish,
-                    "de" => AppLanguage.German,
-                    "fr" => AppLanguage.French,
-                    "pt" => AppLanguage.Portuguese,
-                    "it" => AppLanguage.Italian,
-                    _ => AppLanguage.Japanese
+                    "ko" or "ko-kr" => AppLanguage.Korean,
+                    "zh-tw" or "zh-hant" or "zh-hk" => AppLanguage.TraditionalChinese,
+                    "vi" or "vi-vn" or "vie" => AppLanguage.Vietnamese,
+                    "es" or "es-es" or "es-mx" => AppLanguage.Spanish,
+                    "de" or "de-de" => AppLanguage.German,
+                    "fr" or "fr-fr" => AppLanguage.French,
+                    "pt" or "pt-br" or "pt-pt" => AppLanguage.Portuguese,
+                    "it" or "it-it" => AppLanguage.Italian,
+                    "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => AppLanguage.Twi,
+                    _ => null
                 };
+                if (parsedSaved.HasValue)
+                {
+                    return parsedSaved.Value;
+                }
             }
         }
         catch { }
 
-        // OSの言語設定から推測
-        var currentUiCulture = System.Globalization.CultureInfo.CurrentUICulture.Name.ToLowerInvariant();
-        if (currentUiCulture.StartsWith("ja")) return AppLanguage.Japanese;
-        if (currentUiCulture.StartsWith("zh-tw") || currentUiCulture.StartsWith("zh-hk") || currentUiCulture.StartsWith("zh-hant")) return AppLanguage.TraditionalChinese;
-        if (currentUiCulture.StartsWith("zh")) return AppLanguage.Chinese;
-        if (currentUiCulture.StartsWith("ko")) return AppLanguage.Korean;
-        if (currentUiCulture.StartsWith("vi")) return AppLanguage.Vietnamese;
-        if (currentUiCulture.StartsWith("es")) return AppLanguage.Spanish;
-        if (currentUiCulture.StartsWith("de")) return AppLanguage.German;
-        if (currentUiCulture.StartsWith("fr")) return AppLanguage.French;
-        if (currentUiCulture.StartsWith("pt")) return AppLanguage.Portuguese;
-        if (currentUiCulture.StartsWith("it")) return AppLanguage.Italian;
-        if (currentUiCulture.StartsWith("en")) return AppLanguage.English;
+        return ResolveInitialLanguageFromLocale(GetSystemLocaleName());
+    }
 
-        return AppLanguage.Japanese;
+    private static string GetSystemLocaleName()
+    {
+        var uiName = System.Globalization.CultureInfo.CurrentUICulture.Name;
+        if (!string.IsNullOrWhiteSpace(uiName))
+        {
+            return uiName;
+        }
+
+        var currentName = System.Globalization.CultureInfo.CurrentCulture.Name;
+        if (!string.IsNullOrWhiteSpace(currentName))
+        {
+            return currentName;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var envKey in new[] { "LC_ALL", "LC_MESSAGES", "LANG" })
+            {
+                var val = Environment.GetEnvironmentVariable(envKey);
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    return val;
+                }
+            }
+        }
+
+        return string.Empty;
+    }
+
+    internal static AppLanguage ResolveInitialLanguageFromLocale(string? localeName)
+    {
+        var normalized = (localeName ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant();
+        var suffixIdx = normalized.IndexOfAny(['.', '@']);
+        if (suffixIdx >= 0)
+        {
+            normalized = normalized[..suffixIdx];
+        }
+
+        if (normalized == "ja" || normalized.StartsWith("ja-", StringComparison.Ordinal))
+        {
+            return AppLanguage.Japanese;
+        }
+
+        return AppLanguage.English;
     }
 
     /// <summary>
@@ -217,6 +259,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
                 AppLanguage.French => "fr",
                 AppLanguage.Portuguese => "pt",
                 AppLanguage.Italian => "it",
+                AppLanguage.Twi => "tw",
                 _ => "ja"
             };
 
@@ -234,6 +277,10 @@ public sealed class LocalizationService : INotifyPropertyChanged
         catch { }
     }
 
+    internal static IReadOnlyList<AppLanguage> AllSupportedLanguages { get; } = Enum.GetValues<AppLanguage>();
+
+    internal static IReadOnlyDictionary<string, string> GetDictionaryEntries(AppLanguage language) => GetDictionary(language);
+
     /// <summary>
     /// 指定された言語に対応する辞書（Dictionary）を選びます。
     /// </summary>
@@ -249,6 +296,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
         AppLanguage.French => FrenchDictionary,
         AppLanguage.Portuguese => PortugueseDictionary,
         AppLanguage.Italian => ItalianDictionary,
+        AppLanguage.Twi => TwiDictionary,
         _ => JapaneseDictionary
     };
 
@@ -945,6 +993,69 @@ public sealed class LocalizationService : INotifyPropertyChanged
         ["AboutAppDescription"] = "Strumento per trasferire file bidirezionalmente tra smartphone e PC tramite codice QR.\nTrasferimento rapido e sicuro all'interno della rete locale.",
         ["HomepageLabel"] = "Sito web",
         ["CloseButton"] = "Chiudi"
+    };
+
+    private static readonly Dictionary<string, string> TwiDictionary = new()
+    {
+        ["AppTitle"] = "EasyFileTransfer",
+        ["AppSubtitle"] = "Fael nkyekyɛmu ntɛmntɛm wɔ fon ne PC ntam denam QR koodu so wɔ Wi-Fi so",
+        ["LanguageLabel"] = "Kasa:",
+        ["TabUpload"] = "📤 Gye (Fon → PC)",
+        ["TabDownload"] = "📥 Mena (PC → Fon)",
+        ["QrCodeTitle"] = "📱 Fa wo fon kamɛra skan QR koodu no",
+        ["QrCodeTitleUpload"] = "📱 Fa fon skan na mena fael kɔ PC so",
+        ["QrCodeTitleDownload"] = "📱 Fa fon skan na twe fael fi PC so",
+        ["QrCodeHint"] = "Fa kamɛra skan na bue fael menakra kratafa no na fa kɔ wo PC so ntɛm.",
+        ["QrCodeHintUpload"] = "Fa kamɛra skan na bue fael menakra kratafa no.",
+        ["QrCodeHintDownload"] = "Fa kamɛra skan na bue fael twe kratafa no.",
+        ["TransferUrlLabel"] = "Fael nkyekyɛmu URL:",
+        ["CopyUrlButton"] = "📋 Kɔpi URL",
+        ["UrlCopiedToast"] = "Wɔakɔpi URL no akɔ clipboard so",
+        ["SwitchIpButton"] = "🔄 Sesa IP ({0}/{1})",
+        ["SessionLabel"] = "Sɛhyɛn:",
+        ["RegenerateSessionButton"] = "🔄 Yɛ QR foforo",
+        ["SessionProtectedBadge"] = "🔒 1:1 Ahobammɔ",
+        ["ServerStatusTitle"] = "Nkyekyɛmu tebea:",
+        ["StatusWaiting"] = "🟢 Ɛretwɛn (asiesie ama nkitahodi)",
+        ["StatusConnected"] = "🔵 Fon abata ho (wɛb kratafa abue)",
+        ["StatusReceiving"] = "🔄 Ɛregye fael...",
+        ["StatusCompleted"] = "✅ Wɔagye fael no na wɔakora so yiye!",
+        ["StatusDownloading"] = "⬇️ Ɛremena fael akɔ fon so...",
+        ["StatusDownloadCompleted"] = "✅ Fael twe no awie yiye!",
+        ["StatusError"] = "⚠️ Mfomso bi asi",
+        ["TargetFolderTitle"] = "📁 Folda a wɔkora so (Fael a efi fon so)",
+        ["DownloadFolderTitle"] = "📁 Folda a wɔkyɛ (Fael a wɔmena kɔ fon so)",
+        ["ChangeFolderButton"] = "Sesa folda",
+        ["OpenFolderButton"] = "Bue folda",
+        ["FolderNotFound"] = "Wɔanhu folda no.",
+        ["ReceivedFilesTitle"] = "📋 Fael a wɔagye",
+        ["NoReceivedFiles"] = "Wɔnnyaa fael biara ɛ. Mena fael fi wo fon so.",
+        ["SharedFilesTitle"] = "📂 Fael a wɔrekyɛ (PC)",
+        ["NoSharedFiles"] = "Fael biara nni folda a wɔkyɛ no mu. Mia '＋ Fa fael ka ho' anaa fa fael gu mu.",
+        ["AddFilesButton"] = "＋ Fa fael ka ho",
+        ["RefreshListButton"] = "🔄 Yɛ foforo",
+        ["ClearListButton"] = "Popa abakɔsɛm",
+        ["OpenFileButton"] = "Bue",
+        ["DeleteButton"] = "Popa",
+        ["SavedBadge"] = "✓ Wɔakora so",
+        ["SelectFilesToShareTitle"] = "Yi fael a wobɛkyɛ ama fon no",
+        ["InstructionsTitle"] = "💡 Sɛnea wobegye fael (Fon → PC)",
+        ["InstructionStep1"] = "1. Fa wo PC ne wo fon bata Wi-Fi nkitahodi koro no ara ho.",
+        ["InstructionStep2"] = "2. Fa wo fon kamɛra skan QR koodu a ɛwɔ benkum so no.",
+        ["InstructionStep3"] = "3. Yi mfonini, PDF, CSV, GPX, ZIP anaa fael biara wɔ wo fon so na mena ntɛm!",
+        ["DownloadInstructionsTitle"] = "💡 Sɛnea wobɛmena fael (PC → Fon)",
+        ["DownloadStep1"] = "1. Fa fael a wopɛ sɛ womena kɔ wo fon so no gu folda a wɔkyɛ no mu.",
+        ["DownloadStep2"] = "2. Fa wo fon kamɛra skan QR koodu a ɛwɔ benkum so no.",
+        ["DownloadStep3"] = "3. Mia fael ahorow so wɔ wɛb kratafa no mu na twe kɔ wo fon so tẽẽ!",
+        ["InstructionsNote"] = "🔒 Wɔfa fael kɔ tẽẽ wɔ wo Wi-Fi nkitahodi so a ɛmfa intanɛt so, wɔ ahobammɔ ne ntɛmntɛm mu.",
+        ["NetworkTroubleHint"] = "* Sɛ ɛmmata ho a, sɔ 'Sesa IP' hwɛ anaa hwɛ sɛ 'AP Isolation / Privacy Separator' adum wɔ wo rauta so.",
+        ["SupportedFormatsLabel"] = "Fael a ɛgye: Mfonini (JPEG, PNG, HEIC ne nea ɛkeka ho), PDF, JSON, CSV, GPX, ZIP ne fael ahorow nyinaa",
+        ["NoNetworkError"] = "Wɔanhu Wi-Fi anaa LAN nkitahodi biara. Yɛsrɛ sɛ hwɛ wo PC nkitahodi no.",
+        ["ToolTipAbout"] = "ℹ️ Ap no ho nsɛm",
+        ["VersionLabel"] = "Vɛhyɛn",
+        ["AboutAppDescription"] = "Adwinnade a wɔde kyɛ fael tẽẽ wɔ fon ne PC ntam denam QR koodu so.\nFael nkyekyɛmu a ɛyɛ ntɛm na ɛwɔ ahobammɔ wɔ wo Wi-Fi nkitahodi mu.",
+        ["HomepageLabel"] = "Wɛbsaet",
+        ["CloseButton"] = "To mu"
     };
 
     #endregion

@@ -102,7 +102,8 @@ public partial class MainPage : ContentPage
             AppLanguage.French => 8,
             AppLanguage.Portuguese => 9,
             AppLanguage.Italian => 10,
-            _ => 0
+            AppLanguage.Twi => 11,
+            _ => 1
         };
     }
 
@@ -124,7 +125,8 @@ public partial class MainPage : ContentPage
             8 => AppLanguage.French,
             9 => AppLanguage.Portuguese,
             10 => AppLanguage.Italian,
-            _ => AppLanguage.Japanese
+            11 => AppLanguage.Twi,
+            _ => AppLanguage.English
         };
 
         if (LocalizationService.Instance.CurrentLanguage != selected)

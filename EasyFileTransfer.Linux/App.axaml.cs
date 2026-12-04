@@ -26,6 +26,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            EasyFileTransfer.Services.StorageSettings.Initialize();
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainViewModel(),

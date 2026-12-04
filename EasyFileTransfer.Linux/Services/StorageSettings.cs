@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -72,6 +73,15 @@ public static class StorageSettings
                 SaveConfig();
             }
         };
+    }
+
+    /// <summary>
+    /// 静的コンストラクタを明示的に実行し、LocalizationService.Instance 生成前に設定を接続します。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Initialize()
+    {
+        RuntimeHelpers.RunClassConstructor(typeof(StorageSettings).TypeHandle);
     }
 
     /// <summary>

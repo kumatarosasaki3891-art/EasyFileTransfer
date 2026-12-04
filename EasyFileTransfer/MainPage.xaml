@@ -65,6 +65,7 @@
                                             <x:String>🇫🇷 Français</x:String>
                                             <x:String>🇵🇹 Português</x:String>
                                             <x:String>🇮🇹 Italiano</x:String>
+                                            <x:String>🇬🇭 Twi (Asante)</x:String>
                                         </x:Array>
                                     </Picker.ItemsSource>
                                 </Picker>

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -71,6 +72,9 @@ public sealed record LocalIpCandidate(string IpAddress, string AdapterName, int 
 /// </summary>
 public sealed class FileTransferServer : IDisposable
 {
+    private const int TransferBufferSize = 262144; // 256 KB
+    private readonly object _fileCreateLock = new();
+    private readonly object _sessionLock = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private bool _disposed;
@@ -271,6 +275,13 @@ public sealed class FileTransferServer : IDisposable
         {
             client.ReceiveTimeout = 60000;
             client.SendTimeout = 60000;
+            try
+            {
+                client.NoDelay = true;
+                client.ReceiveBufferSize = TransferBufferSize;
+                client.SendBufferSize = TransferBufferSize;
+            }
+            catch { }
 
             string clientIp = string.Empty;
             try
@@ -318,6 +329,7 @@ public sealed class FileTransferServer : IDisposable
             long contentLength = 0;
             string? xFileName = null;
             string? headerToken = null;
+            string? acceptLanguage = null;
 
             foreach (var line in lines.Skip(1))
             {
@@ -335,6 +347,10 @@ public sealed class FileTransferServer : IDisposable
                 else if (line.StartsWith("X-Session-Token:", StringComparison.OrdinalIgnoreCase))
                 {
                     headerToken = line["X-Session-Token:".Length..].Trim();
+                }
+                else if (line.StartsWith("Accept-Language:", StringComparison.OrdinalIgnoreCase))
+                {
+                    acceptLanguage = line["Accept-Language:".Length..].Trim();
                 }
             }
 
@@ -355,7 +371,7 @@ public sealed class FileTransferServer : IDisposable
             // クエリパラメータの解析
             var queryParams = ParseQueryString(path);
             var reqToken = queryParams.GetValueOrDefault("token") ?? headerToken;
-            var langCode = queryParams.GetValueOrDefault("lang") ?? LocalizationService.Instance.GetCurrentLanguageCode();
+            var queryLang = queryParams.GetValueOrDefault("lang");
 
             // セッション検証
             var validation = ValidateSession(reqToken, clientIp);
@@ -374,7 +390,7 @@ public sealed class FileTransferServer : IDisposable
                     }
                     catch { }
 
-                    var errorHtml = BuildSessionErrorHtml(validation, langCode);
+                    var errorHtml = BuildSessionErrorHtml(validation, ResolveErrorHtmlLanguage(queryLang, acceptLanguage));
                     var errBytes = Encoding.UTF8.GetBytes(errorHtml);
                     await WriteHttpResponseAsync(stream, "403 Forbidden", "text/html; charset=utf-8", errBytes, token);
                     return;
@@ -389,7 +405,7 @@ public sealed class FileTransferServer : IDisposable
 
                 // 正常: モバイルWebページHTMLを返却
                 var modeParam = queryParams.GetValueOrDefault("mode", "upload").ToLowerInvariant();
-                var html = BuildMobileHtmlPage(langCode, modeParam, CurrentSession?.Token ?? string.Empty);
+                var html = BuildMobileHtmlPage(queryLang ?? string.Empty, modeParam, CurrentSession?.Token ?? string.Empty);
                 var htmlBytes = Encoding.UTF8.GetBytes(html);
                 await WriteHttpResponseAsync(stream, "200 OK", "text/html; charset=utf-8", htmlBytes, token);
                 return;
@@ -500,19 +516,38 @@ public sealed class FileTransferServer : IDisposable
                     var headerBytes = Encoding.ASCII.GetBytes(header);
                     await stream.WriteAsync(headerBytes, token);
 
-                    await using (var fileStream = new FileStream(targetFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true))
+                    await using (var fileStream = new FileStream(
+                        targetFilePath,
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.Read,
+                        TransferBufferSize,
+                        FileOptions.Asynchronous | FileOptions.SequentialScan))
                     {
-                        var buffer = new byte[65536];
-                        int bytesRead;
-                        while ((bytesRead = await fileStream.ReadAsync(buffer.AsMemory(0, buffer.Length), token)) > 0)
+                        var buffer = ArrayPool<byte>.Shared.Rent(TransferBufferSize);
+                        try
                         {
-                            await stream.WriteAsync(buffer.AsMemory(0, bytesRead), token);
+                            int bytesRead;
+                            while ((bytesRead = await fileStream.ReadAsync(buffer.AsMemory(0, TransferBufferSize), token)) > 0)
+                            {
+                                await stream.WriteAsync(buffer.AsMemory(0, bytesRead), token);
+                            }
+                        }
+                        finally
+                        {
+                            ArrayPool<byte>.Shared.Return(buffer);
                         }
                     }
 
                     await stream.FlushAsync(token);
 
-                    if (CurrentSession != null) CurrentSession.DownloadCount++;
+                    if (CurrentSession != null)
+                    {
+                        lock (_sessionLock)
+                        {
+                            CurrentSession.DownloadCount++;
+                        }
+                    }
                     FileDownloaded?.Invoke(safeFileName);
                 }
                 catch (Exception ex)
@@ -552,23 +587,49 @@ public sealed class FileTransferServer : IDisposable
                     Directory.CreateDirectory(uploadFolder);
                 }
 
-                string destinationPath = GetUniqueFilePath(uploadFolder, fileName);
-
+                string destinationPath = string.Empty;
                 try
                 {
-                    await using (var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+                    await using (var fileStream = CreateUniqueUploadStream(uploadFolder, fileName, out destinationPath))
                     {
-                        var buffer = new byte[65536];
-                        long remaining = contentLength;
-
-                        while (remaining > 0)
+                        bool preallocated = false;
+                        if (contentLength > 0)
                         {
-                            int toRead = (int)Math.Min(remaining, buffer.Length);
-                            int read = await stream.ReadAsync(buffer.AsMemory(0, toRead), token);
-                            if (read == 0) break;
+                            try
+                            {
+                                fileStream.SetLength(contentLength);
+                                preallocated = true;
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine($"[FileTransferServer] Pre-allocation skipped: {ex.Message}");
+                            }
+                        }
 
-                            await fileStream.WriteAsync(buffer.AsMemory(0, read), token);
-                            remaining -= read;
+                        var buffer = ArrayPool<byte>.Shared.Rent(TransferBufferSize);
+                        long remaining = contentLength;
+                        long totalWritten = 0;
+                        try
+                        {
+                            while (remaining > 0)
+                            {
+                                int toRead = (int)Math.Min(remaining, TransferBufferSize);
+                                int read = await stream.ReadAsync(buffer.AsMemory(0, toRead), token);
+                                if (read == 0) break;
+
+                                await fileStream.WriteAsync(buffer.AsMemory(0, read), token);
+                                remaining -= read;
+                                totalWritten += read;
+                            }
+                        }
+                        finally
+                        {
+                            ArrayPool<byte>.Shared.Return(buffer);
+                        }
+
+                        if (preallocated && remaining > 0)
+                        {
+                            try { fileStream.SetLength(totalWritten); } catch { }
                         }
 
                         await fileStream.FlushAsync(token);
@@ -583,7 +644,13 @@ public sealed class FileTransferServer : IDisposable
                         ReceivedAt = DateTime.Now
                     };
 
-                    if (CurrentSession != null) CurrentSession.UploadCount++;
+                    if (CurrentSession != null)
+                    {
+                        lock (_sessionLock)
+                        {
+                            CurrentSession.UploadCount++;
+                        }
+                    }
 
                     var okBytes = Encoding.UTF8.GetBytes($"{{\"status\":\"ok\",\"fileName\":\"{Uri.EscapeDataString(receivedInfo.FileName)}\"}}");
                     await WriteHttpResponseAsync(stream, "200 OK", "application/json; charset=utf-8", okBytes, token);
@@ -633,17 +700,20 @@ public sealed class FileTransferServer : IDisposable
         }
 
         // 1:1 バインド: 初回接続クライアントのIPを記録
-        if (string.IsNullOrEmpty(CurrentSession.BoundClientIp))
+        lock (_sessionLock)
         {
-            if (!string.IsNullOrEmpty(clientIp))
+            if (string.IsNullOrEmpty(CurrentSession.BoundClientIp))
             {
-                CurrentSession.BoundClientIp = clientIp;
+                if (!string.IsNullOrEmpty(clientIp))
+                {
+                    CurrentSession.BoundClientIp = clientIp;
+                }
             }
-        }
-        else if (!string.IsNullOrEmpty(clientIp) && !string.Equals(CurrentSession.BoundClientIp, clientIp, StringComparison.OrdinalIgnoreCase))
-        {
-            // 別のIPからのアクセス
-            return SessionValidationResult.IpMismatch;
+            else if (!string.IsNullOrEmpty(clientIp) && !string.Equals(CurrentSession.BoundClientIp, clientIp, StringComparison.OrdinalIgnoreCase))
+            {
+                // 別のIPからのアクセス
+                return SessionValidationResult.IpMismatch;
+            }
         }
 
         return SessionValidationResult.Valid;
@@ -703,10 +773,9 @@ public sealed class FileTransferServer : IDisposable
     }
 
     /// <summary>
-    /// 保存先フォルダーに同じ名前のファイルがあった場合、上書きしないように「(1)」「(2)」を付けて別名にします。
-    /// ファイル名に使えない文字もここで取り除いています。
+    /// 並列アップロード時でもファイル名が衝突しないよう排他的に一意なファイルストリームを作成します。
     /// </summary>
-    private static string GetUniqueFilePath(string folder, string fileName)
+    private FileStream CreateUniqueUploadStream(string folder, string fileName, out string destinationPath)
     {
         var invalidChars = Path.GetInvalidFileNameChars();
         var safeName = new string(fileName.Where(ch => !invalidChars.Contains(ch)).ToArray());
@@ -715,21 +784,33 @@ public sealed class FileTransferServer : IDisposable
             safeName = $"file_{DateTime.Now:yyyyMMdd_HHmmss}.bin";
         }
 
-        string fullPath = Path.Combine(folder, safeName);
-        if (!File.Exists(fullPath)) return fullPath;
-
         string nameWithoutExt = Path.GetFileNameWithoutExtension(safeName);
         string ext = Path.GetExtension(safeName);
 
-        int counter = 1;
-        while (true)
+        lock (_fileCreateLock)
         {
-            string candidate = Path.Combine(folder, $"{nameWithoutExt} ({counter}){ext}");
-            if (!File.Exists(candidate))
+            int counter = 0;
+            while (true)
             {
-                return candidate;
+                string candidateName = counter == 0 ? safeName : $"{nameWithoutExt} ({counter}){ext}";
+                string candidatePath = Path.Combine(folder, candidateName);
+                try
+                {
+                    var fs = new FileStream(
+                        candidatePath,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None,
+                        TransferBufferSize,
+                        FileOptions.Asynchronous);
+                    destinationPath = candidatePath;
+                    return fs;
+                }
+                catch (IOException) when (File.Exists(candidatePath))
+                {
+                    counter++;
+                }
             }
-            counter++;
         }
     }
 
@@ -857,13 +938,32 @@ public sealed class FileTransferServer : IDisposable
     /// </summary>
     private static string BuildMobileHtmlPage(string langCode, string initialMode, string sessionToken)
     {
-        var code = (langCode ?? LocalizationService.Instance.GetCurrentLanguageCode()).Trim().ToLowerInvariant();
+        var code = (langCode ?? string.Empty).Trim().ToLowerInvariant();
         var mode = initialMode == "download" ? "download" : "upload";
 
         return MobileHtmlTemplate
             .Replace("DEFAULT_LANG_CODE_PLACEHOLDER", code, StringComparison.Ordinal)
             .Replace("DEFAULT_MODE_PLACEHOLDER", mode, StringComparison.Ordinal)
             .Replace("SESSION_TOKEN_PLACEHOLDER", sessionToken, StringComparison.Ordinal);
+    }
+
+    private static string ResolveErrorHtmlLanguage(string? queryLang, string? acceptLanguage)
+    {
+        if (!string.IsNullOrWhiteSpace(queryLang))
+        {
+            return queryLang.Trim().Replace('_', '-').ToLowerInvariant();
+        }
+
+        if (!string.IsNullOrWhiteSpace(acceptLanguage))
+        {
+            var first = acceptLanguage.Split(',')[0].Split(';')[0].Trim().Replace('_', '-').ToLowerInvariant();
+            if (first == "ja" || first.StartsWith("ja-", StringComparison.Ordinal))
+            {
+                return "ja";
+            }
+        }
+
+        return "en";
     }
 
     /// <summary>
@@ -875,60 +975,66 @@ public sealed class FileTransferServer : IDisposable
         string message;
         string hint;
 
-        var code = (langCode ?? "ja").Trim().ToLowerInvariant();
+        var code = (langCode ?? "en").Trim().Replace('_', '-').ToLowerInvariant();
 
         if (result == SessionValidationResult.IpMismatch)
         {
             title = code switch
             {
-                "en" => "⚠️ Access Denied (1:1 Protection)",
+                "ja" or "ja-jp" => "⚠️ 接続が制限されています（1:1 保護）",
                 "zh" => "⚠️ 访问受限（1:1 保护）",
                 "ko" => "⚠️ 접근 차단됨 (1:1 보호)",
                 "zh-tw" => "⚠️ 存取受限（1:1 保護）",
-                _ => "⚠️ 接続が制限されています（1:1 保護）"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "⚠️ Wɔasiw kwan (1:1 Ahobammɔ)",
+                _ => "⚠️ Access Denied (1:1 Protection)"
             };
             message = code switch
             {
-                "en" => "This transfer session is already active with another device.",
+                "ja" or "ja-jp" => "このセッションは既に別の端末と1:1接続されています。",
                 "zh" => "当前传输会话已与另一台设备建立连接。",
                 "ko" => "현재 전송 세션이 이미 다른 기기에 연결되어 있습니다.",
                 "zh-tw" => "目前的傳輸階段已與另一部裝置建立連線。",
-                _ => "このセッションは既に別の端末と1:1接続されています。"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "Fael nkyekyɛmu sɛhyɛn yi ne afiri foforo bi abata ho dedaw.",
+                _ => "This transfer session is already active with another device."
             };
             hint = code switch
             {
-                "en" => "Please refresh the QR code on your PC to connect this device.",
+                "ja" or "ja-jp" => "この端末を接続したい場合は、PC画面の「🔄 QR更新」をクリックして新しいQRコードをスキャンしてください。",
                 "zh" => "请在电脑端点击“刷新二维码”以连接此设备。",
                 "ko" => "이 기기를 연결하려면 PC에서 'QR 갱신'을 눌러주세요.",
                 "zh-tw" => "請在電腦端點選「重新整理 QR」以連接此裝置。",
-                _ => "この端末を接続したい場合は、PC画面の「🔄 QR更新」をクリックして新しいQRコードをスキャンしてください。"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "Yɛsrɛ sɛ mia '🔄 Yɛ QR foforo' wɔ wo PC so na fa afiri yi bata ho.",
+                _ => "Please refresh the QR code on your PC to connect this device."
             };
         }
         else
         {
             title = code switch
             {
-                "en" => "⚠️ Session Invalid or Expired",
+                "ja" or "ja-jp" => "⚠️ セッションが無効または有効期限切れです",
                 "zh" => "⚠️ 会话无效或已过期",
                 "ko" => "⚠️ 세션이 유효하지 않거나 만료되었습니다",
                 "zh-tw" => "⚠️ 連線階段無效或已過期",
-                _ => "⚠️ セッションが無効または有効期限切れです"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "⚠️ Sɛhyɛn no nni mu anaa ne bere atwam",
+                _ => "⚠️ Session Invalid or Expired"
             };
             message = code switch
             {
-                "en" => "The one-time session token has expired or is no longer valid.",
+                "ja" or "ja-jp" => "使い捨てセッションの有効期限が切れたか、無効になりました。",
                 "zh" => "一次性会话令牌已过期或无效。",
                 "ko" => "일회용 세션 토큰이 만료되었거나 유효하지 않습니다.",
                 "zh-tw" => "一次性階段權杖已過期或無效。",
-                _ => "使い捨てセッションの有効期限が切れたか、無効になりました。"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "Sɛhyɛn tokɛn no bere atwam anaa enni mu bio.",
+                _ => "The one-time session token has expired or is no longer valid."
             };
             hint = code switch
             {
-                "en" => "Please scan the latest QR code displayed on your PC screen.",
+                "ja" or "ja-jp" => "PC画面に表示されている最新のQRコードを再度カメラでスキャンしてください。",
                 "zh" => "请扫描电脑屏幕上显示的最新二维码。",
                 "ko" => "PC 화면에 표시된 최신 QR 코드를 다시 스캔해 주세요.",
                 "zh-tw" => "請掃描電腦螢幕上顯示的最新 QR Code。",
-                _ => "PC画面に表示されている最新のQRコードを再度カメラでスキャンしてください。"
+                "tw" or "tw-gh" or "twi" or "ak" or "ak-gh" or "aka" => "Yɛsrɛ sɛ fa wo kamɛra skan QR koodu foforo a ɛwɔ wo PC so no.",
+                _ => "Please scan the latest QR code displayed on your PC screen."
             };
         }
 
@@ -994,7 +1100,7 @@ public sealed class FileTransferServer : IDisposable
 
     private const string MobileHtmlTemplate = """
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -1433,6 +1539,7 @@ public sealed class FileTransferServer : IDisposable
           <option value="fr">🇫🇷 Français</option>
           <option value="pt">🇵🇹 Português</option>
           <option value="it">🇮🇹 Italiano</option>
+          <option value="tw">🇬🇭 Twi (Asante)</option>
         </select>
       </div>
 
@@ -1524,7 +1631,7 @@ public sealed class FileTransferServer : IDisposable
 <script>
   const SESSION_TOKEN = "SESSION_TOKEN_PLACEHOLDER";
   let currentMode = "DEFAULT_MODE_PLACEHOLDER" || "upload";
-  let currentLang = "DEFAULT_LANG_CODE_PLACEHOLDER" || "ja";
+  let currentLang = "DEFAULT_LANG_CODE_PLACEHOLDER";
   let pendingFiles = [];
 
   const I18N = {
@@ -1551,7 +1658,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 一覧更新",
       btnDownload: "⬇️ ダウンロード",
       emptyDownload: "📂 PCの共有フォルダーにファイルがありません。<br/>PCアプリから「＋ファイルを追加」してください。",
-      loading: "読み込み中..."
+      loading: "読み込み中...",
+      savedCount: "{0} 件のファイルを保存しました",
+      retry: "再試行"
     },
     en: {
       wifi: "🟢 Direct PC Connection (1:1 Protected)",
@@ -1576,7 +1685,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Refresh",
       btnDownload: "⬇️ Download",
       emptyDownload: "📂 No files in PC shared folder.<br/>Please add files from the PC application.",
-      loading: "Loading..."
+      loading: "Loading...",
+      savedCount: "Saved {0} file(s)",
+      retry: "Retry"
     },
     zh: {
       wifi: "🟢 与电脑直接通信中（1:1保护）",
@@ -1601,7 +1712,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 刷新",
       btnDownload: "⬇️ 下载",
       emptyDownload: "📂 电脑共享文件夹中暂无文件。<br/>请在电脑端添加文件。",
-      loading: "加载中..."
+      loading: "加载中...",
+      savedCount: "已保存 {0} 个文件",
+      retry: "重试"
     },
     ko: {
       wifi: "🟢 PC와 직접 통신 중 (1:1 보호)",
@@ -1626,7 +1739,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 새로고침",
       btnDownload: "⬇️ 다운로드",
       emptyDownload: "📂 PC 공유 폴더에 파일이 없습니다.<br/>PC 앱에서 파일을 추가해 주세요.",
-      loading: "로딩 중..."
+      loading: "로딩 중...",
+      savedCount: "{0}개의 파일을 저장했습니다",
+      retry: "다시 시도"
     },
     "zh-tw": {
       wifi: "🟢 與電腦直接通訊中（1:1保護）",
@@ -1651,7 +1766,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 重新整理",
       btnDownload: "⬇️ 下載",
       emptyDownload: "📂 電腦分享資料夾中尚無檔案。<br/>請在電腦端新增檔案。",
-      loading: "載入中..."
+      loading: "載入中...",
+      savedCount: "已儲存 {0} 個檔案",
+      retry: "重試"
     },
     vi: {
       wifi: "🟢 Giao tiếp trực tiếp với PC (Bảo vệ 1:1)",
@@ -1676,7 +1793,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Làm mới",
       btnDownload: "⬇️ Tải về",
       emptyDownload: "📂 Không có tệp nào trong thư mục chia sẻ PC.<br/>Vui lòng thêm tệp từ ứng dụng PC.",
-      loading: "Đang tải..."
+      loading: "Đang tải...",
+      savedCount: "Đã lưu {0} tệp",
+      retry: "Thử lại"
     },
     es: {
       wifi: "🟢 Comunicación directa con PC (Protección 1:1)",
@@ -1701,7 +1820,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Actualizar",
       btnDownload: "⬇️ Descargar",
       emptyDownload: "📂 No hay archivos compartidos en la PC.<br/>Añada archivos desde la aplicación en la PC.",
-      loading: "Cargando..."
+      loading: "Cargando...",
+      savedCount: "Se guardaron {0} archivo(s)",
+      retry: "Reintentar"
     },
     de: {
       wifi: "🟢 Direkte PC-Verbindung (1:1 Schutz)",
@@ -1726,7 +1847,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Aktualisieren",
       btnDownload: "⬇️ Herunterladen",
       emptyDownload: "📂 Keine Dateien im PC-Freigabeordner.<br/>Bitte fügen Sie Dateien am PC hinzu.",
-      loading: "Wird geladen..."
+      loading: "Wird geladen...",
+      savedCount: "{0} Datei(en) gespeichert",
+      retry: "Erneut versuchen"
     },
     fr: {
       wifi: "🟢 Communication directe PC (Protection 1:1)",
@@ -1751,7 +1874,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Actualiser",
       btnDownload: "⬇️ Télécharger",
       emptyDownload: "📂 Aucun fichier partagé sur le PC.<br/>Veuillez ajouter des fichiers depuis l'application PC.",
-      loading: "Chargement..."
+      loading: "Chargement...",
+      savedCount: "{0} fichier(s) enregistré(s)",
+      retry: "Réessayer"
     },
     pt: {
       wifi: "🟢 Conexão direta com PC (Proteção 1:1)",
@@ -1776,7 +1901,9 @@ public sealed class FileTransferServer : IDisposable
       refreshFiles: "🔄 Atualizar",
       btnDownload: "⬇️ Baixar",
       emptyDownload: "📂 Nenhum arquivo compartilhado no PC.<br/>Adicione arquivos pelo aplicativo no PC.",
-      loading: "Carregando..."
+      loading: "Carregando...",
+      savedCount: "{0} arquivo(s) salvo(s)",
+      retry: "Tentar novamente"
     },
     it: {
       wifi: "🟢 Connessione diretta PC (Protezione 1:1)",
@@ -1796,17 +1923,65 @@ public sealed class FileTransferServer : IDisposable
       success: "✅ Trasferimento completato!<br/>File salvati con successo sul PC.",
       sendMore: "➕ Invia altri file",
       fail: "⚠️ Trasferimento non riuscito (Stato: {0}). Riprova.",
-      netErr: "⚠️ Errore di red: ",
+      netErr: "⚠️ Errore di rete: ",
       pcFilesHeader: "File condivisi dal PC:",
       refreshFiles: "🔄 Aggiorna",
       btnDownload: "⬇️ Scarica",
       emptyDownload: "📂 Nessun file condiviso sul PC.<br/>Aggiungi file dall'applicazione sul PC.",
-      loading: "Caricamento in corso..."
+      loading: "Caricamento in corso...",
+      savedCount: "{0} file salvati",
+      retry: "Riprova"
+    },
+    tw: {
+      wifi: "🟢 PC nkitahodi tẽẽ (1:1 Ahobammɔ)",
+      tabUpload: "📤 Mena kɔ PC",
+      tabDownload: "📥 Gye fi PC",
+      titleUpload: "📱 Fa fael kɔ PC so",
+      descUpload: "Yi fael anaa mfonini wɔ ase ha na fa kɔ wo PC folda no mu tẽẽ.",
+      titleDownload: "📥 Twe fael fi PC so",
+      descDownload: "Mia fael ahorow a ɛwɔ ase ha no so na twe kɔ wo fon so tẽẽ.",
+      security: "🔒 * Wɔfa fael kɔ tẽẽ wɔ wo Wi-Fi nkitahodi so a ɛmfa intanɛt so, wɔ ahobammɔ ne ntɛmntɛm mu.",
+      selectFiles: "📄 Yi fael (Mfonini, PDF, Zip, ne nea ɛkeka ho)",
+      capture: "📷 Twa mfonini na mena",
+      dropHint: "anaa twe na gyae fael wɔ ha",
+      selectedCount: "Fael a woayi: {0}",
+      startUpload: "🚀 Fi nkyekyɛmu ase ({0})",
+      transferring: "🔄 Ɛremena akɔ PC so... ({0}%)",
+      success: "✅ Fael nkyekyɛmu no awie yiye!<br/>Wɔakora fael no so yiye wɔ wo PC folda mu.",
+      sendMore: "➕ Mena fael foforo",
+      fail: "⚠️ Nkyekyɛmu no antumi anyɛ yiye (Tebea: {0}). Yɛsrɛ sɛ san sɔ hwɛ.",
+      netErr: "⚠️ Nkitahodi mfomso: ",
+      pcFilesHeader: "Fael a wɔrekyɛ fi PC so:",
+      refreshFiles: "🔄 Yɛ foforo",
+      btnDownload: "⬇️ Twe",
+      emptyDownload: "📂 Fael biara nni PC folda a wɔkyɛ no mu.<br/>Yɛsrɛ sɛ fa fael ka ho wɔ PC ap no mu.",
+      loading: "Ɛretwe...",
+      savedCount: "Wɔakora fael {0} so",
+      retry: "San sɔ hwɛ"
     }
   };
 
   function getLangDict() {
-    return I18N[currentLang] || I18N.ja;
+    return I18N[currentLang] || I18N.en;
+  }
+
+  function detectDefaultBrowserLang() {
+    const navLang = ((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
+    if (navLang === "ja" || navLang.startsWith("ja-") || navLang.startsWith("ja_")) {
+      return "ja";
+    }
+    return "en";
+  }
+
+  function normalizeLangCode(code) {
+    const c = (code || "").trim().replace(/_/g, "-").toLowerCase();
+    if (!c) return "";
+    if (c === "tw" || c === "tw-gh" || c === "twi" || c === "ak" || c === "ak-gh" || c === "aka") return "tw";
+    if (c === "zh-tw" || c === "zh-hant" || c === "zh-hk") return "zh-tw";
+    if (I18N[c]) return c;
+    const base = c.split("-")[0];
+    if (I18N[base]) return base;
+    return "";
   }
 
   function formatStr(template, ...args) {
@@ -1815,6 +1990,7 @@ public sealed class FileTransferServer : IDisposable
 
   function applyLanguage(lang) {
     currentLang = lang;
+    document.documentElement.lang = currentLang;
     const d = getLangDict();
     document.getElementById('lblWifiBadge').innerText = d.wifi;
     document.getElementById('lblTabUpload').innerText = d.tabUpload;
@@ -1875,9 +2051,9 @@ public sealed class FileTransferServer : IDisposable
   // 初期化
   window.addEventListener('DOMContentLoaded', () => {
     const selector = document.getElementById('langSelector');
-    let target = currentLang;
-    if (!I18N[target]) {
-      target = "ja";
+    let target = normalizeLangCode(currentLang);
+    if (!target || !I18N[target]) {
+      target = detectDefaultBrowserLang();
     }
     selector.value = target;
     applyLanguage(target);
@@ -2037,20 +2213,51 @@ public sealed class FileTransferServer : IDisposable
 
     const d = getLangDict();
     const totalFiles = pendingFiles.length;
+    const MAX_CONCURRENT_UPLOADS = 3;
+    const workerCount = Math.min(MAX_CONCURRENT_UPLOADS, totalFiles);
+    const fileSizes = pendingFiles.map(f => Math.max(f.size || 0, 1));
+    const totalBytes = fileSizes.reduce((a, b) => a + b, 0);
+    const fileLoaded = new Array(totalFiles).fill(0);
+    let nextIndex = 0;
     let completedFiles = 0;
+    let failedError = null;
+
+    function updateOverallProgress() {
+      const loadedSum = fileLoaded.reduce((a, b) => a + b, 0);
+      const currentTotalPercent = Math.min(100, Math.round((loadedSum / totalBytes) * 100));
+      progressBar.style.width = currentTotalPercent + '%';
+      progressStatus.innerText = formatStr(d.transferring, currentTotalPercent) + ` (${completedFiles}/${totalFiles})`;
+    }
+
+    async function worker() {
+      while (!failedError) {
+        const index = nextIndex++;
+        if (index >= totalFiles) break;
+
+        const file = pendingFiles[index];
+        try {
+          await uploadSingleFile(file, (loaded, total) => {
+            const expectedSize = fileSizes[index];
+            const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
+            fileLoaded[index] = Math.round(expectedSize * ratio);
+            updateOverallProgress();
+          });
+          fileLoaded[index] = fileSizes[index];
+          completedFiles++;
+          updateOverallProgress();
+        } catch (err) {
+          if (!failedError) {
+            failedError = err;
+          }
+          break;
+        }
+      }
+    }
 
     try {
-      for (let i = 0; i < totalFiles; i++) {
-        const file = pendingFiles[i];
-        const progressBase = (i / totalFiles) * 100;
-
-        await uploadSingleFile(file, (percent) => {
-          const currentTotalPercent = Math.round(progressBase + (percent / totalFiles));
-          progressBar.style.width = currentTotalPercent + '%';
-          progressStatus.innerText = formatStr(d.transferring, currentTotalPercent) + ` (${i + 1}/${totalFiles})`;
-        });
-
-        completedFiles++;
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      if (failedError) {
+        throw failedError;
       }
 
       progressBar.style.width = '100%';
@@ -2061,7 +2268,7 @@ public sealed class FileTransferServer : IDisposable
         resultBox.className = 'result-ok';
         resultBox.innerHTML = `
           <div>${d.success}</div>
-          <div style="font-size:12px;margin-top:8px;font-weight:normal;opacity:0.9;">${completedFiles} 件のファイルを保存しました</div>
+          <div style="font-size:12px;margin-top:8px;font-weight:normal;opacity:0.9;">${formatStr(d.savedCount, completedFiles)}</div>
           <button class="btn-reset" onclick="resetForm()">${d.sendMore}</button>
         `;
         resultBox.style.display = 'block';
@@ -2072,7 +2279,7 @@ public sealed class FileTransferServer : IDisposable
       resultBox.className = 'result-err';
       resultBox.innerHTML = `
         <div>${d.netErr} ${escapeHtml(err.message || '')}</div>
-        <button class="btn-reset" onclick="resetForm()">再試行</button>
+        <button class="btn-reset" onclick="resetForm()">${d.retry}</button>
       `;
       resultBox.style.display = 'block';
     }
@@ -2089,14 +2296,13 @@ public sealed class FileTransferServer : IDisposable
 
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) {
-          const percent = Math.round((e.loaded / e.total) * 100);
-          onProgress(percent);
+          onProgress(e.loaded, e.total);
         }
       };
 
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          onProgress(100);
+          onProgress(file.size || 1, file.size || 1);
           resolve();
         } else {
           const d = getLangDict();

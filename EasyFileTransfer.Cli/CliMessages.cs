@@ -3,7 +3,7 @@ using EasyFileTransfer.Services;
 namespace EasyFileTransfer.Cli;
 
 /// <summary>
-/// CLI 向けの11言語メッセージ辞書および言語コードパーサです。
+/// CLI 向けの12言語メッセージ辞書および言語コードパーサです。
 /// </summary>
 internal static class CliMessages
 {
@@ -19,7 +19,8 @@ internal static class CliMessages
         AppLanguage.German,
         AppLanguage.French,
         AppLanguage.Portuguese,
-        AppLanguage.Italian
+        AppLanguage.Italian,
+        AppLanguage.Twi
     ];
 
     internal static IReadOnlyCollection<string> AllKeys => Japanese.Keys;
@@ -117,6 +118,16 @@ internal static class CliMessages
                 canonicalCode = "it";
                 return true;
 
+            case "tw":
+            case "tw-gh":
+            case "twi":
+            case "ak":
+            case "ak-gh":
+            case "aka":
+                language = AppLanguage.Twi;
+                canonicalCode = "tw";
+                return true;
+
             default:
                 language = AppLanguage.Japanese;
                 canonicalCode = string.Empty;
@@ -162,6 +173,7 @@ internal static class CliMessages
         AppLanguage.French => French,
         AppLanguage.Portuguese => Portuguese,
         AppLanguage.Italian => Italian,
+        AppLanguage.Twi => Twi,
         _ => Japanese
     };
 
@@ -175,7 +187,7 @@ internal static class CliMessages
   -d, --dir <path>     スマホから受信したファイルの保存先フォルダー
   -s, --share <path>   スマホへ渡すファイルを置く共有フォルダー
       --ip <addr>      待ち受け URL / QR に使うローカル IPv4 アドレスを明示指定
-  -l, --lang <code>    表示とスマホ画面の初期言語（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it）
+  -l, --lang <code>    表示とスマホ画面の初期言語（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw）
   -t, --timeout <min>  セッションの有効期限（分、1〜1440、既定: 30）
       --once           1回のファイル転送（受信または送信）完了後に自動終了
       --no-qr          QR コードを表示せず URL のみ出力（リダイレクト・パイプ時は自動有効）
@@ -233,7 +245,7 @@ internal static class CliMessages
         ["ErrInvalidPortFmt"] = "ポート番号 '{0}' が不正です。1〜65535 の整数を指定してください。",
         ["ErrInvalidTimeoutFmt"] = "タイムアウト '{0}' が不正です。1〜1440（分）の整数を指定してください。",
         ["ErrInvalidIpFmt"] = "IPv4 アドレス '{0}' が不正です。",
-        ["ErrInvalidLangFmt"] = "未対応の言語コード '{0}' です。対応: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "未対応の言語コード '{0}' です。対応: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "使い方は 'eft --help' で確認できます。",
         ["ErrPathIsFileFmt"] = "指定されたパス '{0}' はフォルダーではなく既存のファイルです。",
         ["ErrShareNotFoundFmt"] = "指定された共有フォルダーが見つかりません: {0}",
@@ -251,7 +263,7 @@ Options:
   -d, --dir <path>     Destination directory for files received from your phone
   -s, --share <path>   Shared directory containing files to send to your phone
       --ip <addr>      Explicitly specify local IPv4 address for the URL / QR code
-  -l, --lang <code>    Initial UI & mobile language (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Initial UI & mobile language (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Session lifetime in minutes (1-1440, default: 30)
       --once           Exit automatically after one file transfer completes
       --no-qr          Do not render QR code; print URL only (auto-enabled when piped)
@@ -309,7 +321,7 @@ Examples:
         ["ErrInvalidPortFmt"] = "Invalid port '{0}'. Specify an integer between 1 and 65535.",
         ["ErrInvalidTimeoutFmt"] = "Invalid timeout '{0}'. Specify an integer between 1 and 1440 minutes.",
         ["ErrInvalidIpFmt"] = "Invalid IPv4 address '{0}'.",
-        ["ErrInvalidLangFmt"] = "Unsupported language code '{0}'. Supported: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Unsupported language code '{0}'. Supported: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Run 'eft --help' for usage.",
         ["ErrPathIsFileFmt"] = "Path '{0}' points to an existing file, not a directory.",
         ["ErrShareNotFoundFmt"] = "Shared directory not found: {0}",
@@ -327,7 +339,7 @@ Examples:
   -d, --dir <path>     保存从手机接收的文件的目录
   -s, --share <path>   存放要发送给手机的文件的共享目录
       --ip <addr>      显式指定用于 URL / 二维码的本地 IPv4 地址
-  -l, --lang <code>    CLI 与手机页面初始语言（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it）
+  -l, --lang <code>    CLI 与手机页面初始语言（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw）
   -t, --timeout <min>  会话有效期（分钟，1-1440，默认: 30）
       --once           完成一次文件传输后自动退出
       --no-qr          不绘制二维码，仅输出 URL（重定向或管道时自动启用）
@@ -385,7 +397,7 @@ Examples:
         ["ErrInvalidPortFmt"] = "无效端口号 '{0}'，请指定 1 至 65535 之间的整数。",
         ["ErrInvalidTimeoutFmt"] = "无效超时 '{0}'，请指定 1 至 1440 分钟之间的整数。",
         ["ErrInvalidIpFmt"] = "无效的 IPv4 地址 '{0}'。",
-        ["ErrInvalidLangFmt"] = "不支持的语言代码 '{0}'。支持: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "不支持的语言代码 '{0}'。支持: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "请运行 'eft --help' 查看用法。",
         ["ErrPathIsFileFmt"] = "路径 '{0}' 是已存在的文件而非目录。",
         ["ErrShareNotFoundFmt"] = "未找到指定的共享目录: {0}",
@@ -403,7 +415,7 @@ Examples:
   -d, --dir <path>     儲存從手機接收檔案的資料夾
   -s, --share <path>   放置要傳送給手機檔案的分享資料夾
       --ip <addr>      明確指定用於 URL / QR Code 的本機 IPv4 位址
-  -l, --lang <code>    CLI 與手機頁面初始語言（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it）
+  -l, --lang <code>    CLI 與手機頁面初始語言（ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw）
   -t, --timeout <min>  連線階段有效時間（分鐘，1-1440，預設: 30）
       --once           完成一次檔案傳輸後自動結束
       --no-qr          不顯示 QR Code，僅輸出 URL（重導向或管線時自動啟用）
@@ -461,7 +473,7 @@ Examples:
         ["ErrInvalidPortFmt"] = "連接埠 '{0}' 無效，請指定 1 至 65535 的整數。",
         ["ErrInvalidTimeoutFmt"] = "逾時 '{0}' 無效，請指定 1 至 1440 分鐘的整數。",
         ["ErrInvalidIpFmt"] = "IPv4 位址 '{0}' 無效。",
-        ["ErrInvalidLangFmt"] = "不支援的語言代碼 '{0}'。支援: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "不支援的語言代碼 '{0}'。支援: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "請執行 'eft --help' 查看用法。",
         ["ErrPathIsFileFmt"] = "路徑 '{0}' 為現有檔案而非資料夾。",
         ["ErrShareNotFoundFmt"] = "找不到指定的分享資料夾: {0}",
@@ -479,7 +491,7 @@ Examples:
   -d, --dir <path>     스마트폰에서 받은 파일을 저장할 폴더
   -s, --share <path>   스마트폰으로 보낼 파일이 있는 공유 폴더
       --ip <addr>      URL / QR 코드에 사용할 로컬 IPv4 주소 지정
-  -l, --lang <code>    CLI 및 모바일 화면 초기 언어 (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    CLI 및 모바일 화면 초기 언어 (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  세션 유효 시간(분, 1-1440, 기본값: 30)
       --once           파일 전송 1회 완료 후 자동 종료
       --no-qr          QR 코드를 표시하지 않고 URL만 출력 (파이프 시 자동 적용)
@@ -537,7 +549,7 @@ Examples:
         ["ErrInvalidPortFmt"] = "잘못된 포트 번호 '{0}'입니다. 1~65535 사이의 정수를 지정하세요.",
         ["ErrInvalidTimeoutFmt"] = "잘못된 제한 시간 '{0}'입니다. 1~1440 사이의 분 단위 정수를 지정하세요.",
         ["ErrInvalidIpFmt"] = "잘못된 IPv4 주소 '{0}'입니다.",
-        ["ErrInvalidLangFmt"] = "지원하지 않는 언어 코드 '{0}'입니다. 지원: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "지원하지 않는 언어 코드 '{0}'입니다. 지원: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "사용법은 'eft --help'를 실행하여 확인하세요.",
         ["ErrPathIsFileFmt"] = "경로 '{0}'은(는) 폴더가 아니라 기존 파일입니다.",
         ["ErrShareNotFoundFmt"] = "지정한 공유 폴더를 찾을 수 없습니다: {0}",
@@ -555,7 +567,7 @@ Tùy chọn:
   -d, --dir <path>     Thư mục lưu tệp nhận từ điện thoại
   -s, --share <path>   Thư mục chia sẻ chứa tệp gửi sang điện thoại
       --ip <addr>      Chỉ định địa chỉ IPv4 cục bộ cho URL / mã QR
-  -l, --lang <code>    Ngôn ngữ mặc định (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Ngôn ngữ mặc định (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Thời hạn phiên tính bằng phút (1-1440, mặc định: 30)
       --once           Tự động thoát sau khi hoàn tất 1 lần truyền tệp
       --no-qr          Không vẽ mã QR, chỉ in URL (tự bật khi chuyển hướng)
@@ -613,7 +625,7 @@ Ví dụ:
         ["ErrInvalidPortFmt"] = "Cổng '{0}' không hợp lệ. Nhập số nguyên từ 1 đến 65535.",
         ["ErrInvalidTimeoutFmt"] = "Thời gian chờ '{0}' không hợp lệ. Nhập số phút từ 1 đến 1440.",
         ["ErrInvalidIpFmt"] = "Địa chỉ IPv4 '{0}' không hợp lệ.",
-        ["ErrInvalidLangFmt"] = "Mã ngôn ngữ '{0}' không được hỗ trợ. Hỗ trợ: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Mã ngôn ngữ '{0}' không được hỗ trợ. Hỗ trợ: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Chạy 'eft --help' để xem hướng dẫn.",
         ["ErrPathIsFileFmt"] = "Đường dẫn '{0}' là một tệp hiện có, không phải thư mục.",
         ["ErrShareNotFoundFmt"] = "Không tìm thấy thư mục chia sẻ: {0}",
@@ -631,7 +643,7 @@ Opciones:
   -d, --dir <path>     Carpeta de destino para archivos recibidos del teléfono
   -s, --share <path>   Carpeta compartida con archivos para enviar al teléfono
       --ip <addr>      Especificar dirección IPv4 local para la URL / código QR
-  -l, --lang <code>    Idioma inicial (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Idioma inicial (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Duración de la sesión en minutos (1-1440, predeterminado: 30)
       --once           Salir automáticamente al completar una transferencia
       --no-qr          No mostrar código QR; imprimir solo la URL (automático al redirigir)
@@ -689,7 +701,7 @@ Ejemplos:
         ["ErrInvalidPortFmt"] = "Puerto inválido '{0}'. Indique un entero entre 1 y 65535.",
         ["ErrInvalidTimeoutFmt"] = "Tiempo límite inválido '{0}'. Indique minutos entre 1 y 1440.",
         ["ErrInvalidIpFmt"] = "Dirección IPv4 inválida '{0}'.",
-        ["ErrInvalidLangFmt"] = "Idioma no compatible '{0}'. Compatibles: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Idioma no compatible '{0}'. Compatibles: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Ejecute 'eft --help' para ver el uso.",
         ["ErrPathIsFileFmt"] = "La ruta '{0}' es un archivo existente, no una carpeta.",
         ["ErrShareNotFoundFmt"] = "No se encontró la carpeta compartida: {0}",
@@ -707,7 +719,7 @@ Optionen:
   -d, --dir <path>     Zielordner für vom Smartphone empfangene Dateien
   -s, --share <path>   Freigabeordner mit Dateien für das Smartphone
       --ip <addr>      Lokale IPv4-Adresse für URL / QR-Code explizit angeben
-  -l, --lang <code>    Startsprache (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Startsprache (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Sitzungsgültigkeit in Minuten (1-1440, Standard: 30)
       --once           Nach einer abgeschlossenen Übertragung automatisch beenden
       --no-qr          Keinen QR-Code zeichnen, nur URL ausgeben (bei Umleitung automatisch)
@@ -765,7 +777,7 @@ Beispiele:
         ["ErrInvalidPortFmt"] = "Ungültiger Port '{0}'. Bitte eine Ganzzahl zwischen 1 und 65535 angeben.",
         ["ErrInvalidTimeoutFmt"] = "Ungültiges Timeout '{0}'. Bitte Minuten zwischen 1 und 1440 angeben.",
         ["ErrInvalidIpFmt"] = "Ungültige IPv4-Adresse '{0}'.",
-        ["ErrInvalidLangFmt"] = "Nicht unterstützter Sprachcode '{0}'. Unterstützt: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Nicht unterstützter Sprachcode '{0}'. Unterstützt: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Führen Sie 'eft --help' aus.",
         ["ErrPathIsFileFmt"] = "Der Pfad '{0}' ist eine vorhandene Datei, kein Ordner.",
         ["ErrShareNotFoundFmt"] = "Freigabeordner nicht gefunden: {0}",
@@ -783,7 +795,7 @@ Options :
   -d, --dir <path>     Dossier de destination pour les fichiers reçus du téléphone
   -s, --share <path>   Dossier partagé contenant les fichiers à envoyer au téléphone
       --ip <addr>      Spécifier l'adresse IPv4 locale pour l'URL / le QR code
-  -l, --lang <code>    Langue initiale (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Langue initiale (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Durée de session en minutes (1-1440, défaut : 30)
       --once           Quitter automatiquement après un transfert réussi
       --no-qr          Ne pas afficher le QR code, afficher uniquement l'URL
@@ -841,7 +853,7 @@ Exemples :
         ["ErrInvalidPortFmt"] = "Port invalide '{0}'. Indiquez un entier entre 1 et 65535.",
         ["ErrInvalidTimeoutFmt"] = "Délai invalide '{0}'. Indiquez un entier entre 1 et 1440 minutes.",
         ["ErrInvalidIpFmt"] = "Adresse IPv4 invalide '{0}'.",
-        ["ErrInvalidLangFmt"] = "Code langue non pris en charge '{0}'. Valides : ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Code langue non pris en charge '{0}'. Valides : ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Exécutez 'eft --help' pour l'aide.",
         ["ErrPathIsFileFmt"] = "Le chemin '{0}' correspond à un fichier existant, pas un dossier.",
         ["ErrShareNotFoundFmt"] = "Dossier partagé introuvable : {0}",
@@ -859,7 +871,7 @@ Opções:
   -d, --dir <path>     Pasta de destino para arquivos recebidos do celular
   -s, --share <path>   Pasta compartilhada com arquivos para enviar ao celular
       --ip <addr>      Especificar endereço IPv4 local para URL / QR code
-  -l, --lang <code>    Idioma inicial (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Idioma inicial (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Validade da sessão em minutos (1-1440, padrão: 30)
       --once           Encerrar automaticamente após concluir uma transferência
       --no-qr          Não exibir QR code; mostrar apenas a URL
@@ -917,7 +929,7 @@ Exemplos:
         ["ErrInvalidPortFmt"] = "Porta inválida '{0}'. Informe um inteiro entre 1 e 65535.",
         ["ErrInvalidTimeoutFmt"] = "Tempo limite inválido '{0}'. Informe minutos entre 1 e 1440.",
         ["ErrInvalidIpFmt"] = "Endereço IPv4 inválido '{0}'.",
-        ["ErrInvalidLangFmt"] = "Código de idioma não suportado '{0}'. Suportados: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Código de idioma não suportado '{0}'. Suportados: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Execute 'eft --help' para ver o uso.",
         ["ErrPathIsFileFmt"] = "O caminho '{0}' é um arquivo existente, não uma pasta.",
         ["ErrShareNotFoundFmt"] = "Pasta compartilhada não encontrada: {0}",
@@ -935,7 +947,7 @@ Opzioni:
   -d, --dir <path>     Cartella di destinazione per i file ricevuti dallo smartphone
   -s, --share <path>   Cartella condivisa con i file da inviare allo smartphone
       --ip <addr>      Specifica l'indirizzo IPv4 locale per URL / codice QR
-  -l, --lang <code>    Lingua iniziale (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it)
+  -l, --lang <code>    Lingua iniziale (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
   -t, --timeout <min>  Durata sessione in minuti (1-1440, predefinito: 30)
       --once           Esci automaticamente dopo un trasferimento completato
       --no-qr          Non mostrare il QR code, stampa solo l'URL
@@ -993,11 +1005,87 @@ Esempi:
         ["ErrInvalidPortFmt"] = "Porta non valida '{0}'. Specifica un intero tra 1 e 65535.",
         ["ErrInvalidTimeoutFmt"] = "Timeout non valido '{0}'. Specifica i minuti tra 1 e 1440.",
         ["ErrInvalidIpFmt"] = "Indirizzo IPv4 non valido '{0}'.",
-        ["ErrInvalidLangFmt"] = "Codice lingua non supportato '{0}'. Supportati: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it",
+        ["ErrInvalidLangFmt"] = "Codice lingua non supportato '{0}'. Supportati: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
         ["ErrSeeHelp"] = "Esegui 'eft --help' per vedere l'uso.",
         ["ErrPathIsFileFmt"] = "Il percorso '{0}' è un file esistente, non una cartella.",
         ["ErrShareNotFoundFmt"] = "Cartella condivisa non trovata: {0}",
         ["ErrCreateDirFmt"] = "Impossibile creare o accedere alla cartella '{0}': {1}",
         ["ErrServerStartFmt"] = "Impossibile avviare il server di trasferimento: {0}"
+    };
+
+    private static readonly Dictionary<string, string> Twi = new()
+    {
+        ["Description"] = "Fael nkyekyɛmu tẽẽ wɔ wo fon ne PC/sɛva ntam denam QR koodu so wɔ Wi-Fi koro no ara mu (ɛmfa intanɛt so, nhia fon ap biara).",
+        ["UsageLine"] = "Sɛnea wɔde di dwuma: eft [nhyehyɛe]",
+        ["HelpOptions"] = """
+Nhyehyɛe:
+  -p, --port <n>       Pɔɔt a ɛretie (dada: 5050; sɛ ɛwɔ dwuma mu a, ɛbɛhwehwɛ akodu +10)
+  -d, --dir <path>     Folda a wɔkora fael a efi fon so no mu
+  -s, --share <path>   Folda a wɔkyɛ fael a wɔmena kɔ fon so no wɔ mu
+      --ip <addr>      Kyerɛ IPv4 adrɛs a wɔde bɛyɛ URL / QR koodu no pefee
+  -l, --lang <code>    CLI ne fon wɛb kratafa mfiase kasa (ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw)
+  -t, --timeout <min>  Sɛhyɛn bere tenten wɔ simma mu (1-1440, dada: 30)
+      --once           Pue awiei ara pɛ sɛ fael nkyekyɛmu baako wie a
+      --no-qr          Mma nnyɛ QR koodu; tintim URL no nko ara (ɛyɛ adwuma awiei ara wɔ pipe mu)
+      --qr-plain       Dum ANSI kɔla ahorow wɔ QR koodu so
+      --no-color       Dum ANSI kɔla ahorow wɔ nkyerɛwee mu
+  -q, --quiet          Kata nkɔso ne afotu so; kyerɛ nsɛm titiriw ne nea efi mu ba nko ara
+  -v, --version        Kyerɛ vɛhyɛn ho nsɛm
+  -h, --help           Kyerɛ mmoa krataa yi
+""",
+        ["HelpExitCodes"] = """
+Pue koodu ahorow:
+  0  Nkonimdi (Ctrl+C, anaa nkyekyɛmu awie wɔ --once / sɛhyɛn bere mu)
+  1  Sɛhyɛn bere atwam a nkyekyɛmu biara anwie
+  2  Nhyehyɛe anaa kwan no nni mu
+  3  Adwumayɛ mu mfomso anaa sɛva mfiase mfomso
+""",
+        ["HelpExamples"] = """
+Nhwɛso:
+  eft
+  eft --dir ./incoming --share ./outbox
+  eft --ip 192.168.1.50 --port 8080 --lang tw
+  eft --once --no-qr
+""",
+        ["LabelUrl"] = "URL",
+        ["LabelIp"] = "IP",
+        ["LabelPort"] = "Pɔɔt",
+        ["LabelSession"] = "Sɛhyɛn",
+        ["LabelReceiveDir"] = "Gye folda",
+        ["LabelShareDir"] = "Kyɛ folda",
+        ["LabelOtherIps"] = "IP afoforo",
+        ["HintVirtualNicIp"] = "Sɛ wo fon ntumi mmata ho a, fa adrɛs foforo di dwuma denam --ip <addr> so.",
+        ["NoteCustomIp"] = "Hyɛ no nsow: IP a wokyerɛe no nni nkitahodi a wohui no mu; hwɛ sɛ wo fon betumi adu ho.",
+        ["NotePortAutoChangedFmt"] = "(sesaa awiei ara efisɛ na {0} reyɛ adwuma)",
+        ["SharedFileCountFmt"] = "(fael {0})",
+        ["SessionInfoFmt"] = "{0} (1:1 IP ahobammɔ, bewie wɔ simma {1} mu, bɛyɛ {2})",
+        ["NoteOnceMode"] = "Tebea: --once (ebefi mu awiei ara wɔ fael nkyekyɛmu a edi kan no akyi)",
+        ["WaitingPrompt"] = "Fa wo fon skan QR koodu no (etumi mena na egye fael wɔ kratafa baako so). Mia Ctrl+C na gyae.",
+        ["EventConnectedFmt"] = "Abata ho: {0}",
+        ["EventReceivingFmt"] = "Ɛregye: {0}",
+        ["EventReceivedFmt"] = "Wɔagye: {0} ({1}) -> {2}",
+        ["EventSentFmt"] = "Wɔamena: {0}",
+        ["EventRejectedFmt"] = "Wɔapow ({0}): {1}",
+        ["ReasonInvalidToken"] = "tokɛn no nni mu",
+        ["ReasonExpired"] = "bere atwam",
+        ["ReasonIpMismatch"] = "IP nhyia (1:1 ahobammɔ)",
+        ["EventErrorFmt"] = "Mfomso: {0}",
+        ["NoticeOnceCompleted"] = "Fael nkyekyɛmu awie; ɛrepue (--once).",
+        ["NoticeStopped"] = "Sɛva no agyae.",
+        ["NoticeExpiredNoTransferFmt"] = "Sɛhyɛn no bere atwam wɔ simma {0} akyi a fael biara ammena.",
+        ["NoticeExpiredCompletedFmt"] = "Sɛhyɛn no bere atwam wɔ simma {0} akyi (wɔawie fael nkyekyɛmu {1}).",
+        ["ErrUnknownOptionFmt"] = "Nhyehyɛe a wonnim: {0}",
+        ["ErrUnexpectedArgFmt"] = "Asɛm a wɔnhwɛ kwan: {0}",
+        ["ErrNoSubcommandsHint"] = "eft mfa ahyɛde ketewa te sɛ 'send' anaa 'receive' nni dwuma. QR koodu ne kratafa baako yɛ adwuma wɔ akwan abien no nyinaa so.",
+        ["ErrMissingValueFmt"] = "Nhyehyɛe {0} hia boɔ bi.",
+        ["ErrInvalidPortFmt"] = "Pɔɔt '{0}' no nni mu. Kyerɛ nɔma a ɛwɔ 1 ne 65535 ntam.",
+        ["ErrInvalidTimeoutFmt"] = "Bere tenten '{0}' no nni mu. Kyerɛ simma a ɛwɔ 1 ne 1440 ntam.",
+        ["ErrInvalidIpFmt"] = "IPv4 adrɛs '{0}' no nni mu.",
+        ["ErrInvalidLangFmt"] = "Kasa koodu '{0}' no nni mmoa. Nea ɛwɔ hɔ: ja, en, zh, zh-TW, ko, vi, es, de, fr, pt, it, tw",
+        ["ErrSeeHelp"] = "Di 'eft --help' dwuma na hwɛ sɛnea wɔde di dwuma.",
+        ["ErrPathIsFileFmt"] = "Kwan '{0}' no yɛ fael a ɛwɔ hɔ dedaw, ɛnyɛ folda.",
+        ["ErrShareNotFoundFmt"] = "Wɔanhu folda a wɔkyɛ no: {0}",
+        ["ErrCreateDirFmt"] = "Antumi anyɛ anaa antumi annya folda '{0}': {1}",
+        ["ErrServerStartFmt"] = "Antumi amfi fael nkyekyɛmu sɛva no ase: {0}"
     };
 }

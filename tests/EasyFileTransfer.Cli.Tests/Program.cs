@@ -163,7 +163,7 @@ try
         recvSub.Options == null && recvSub.ErrorMessage!.Contains("subcommands", StringComparison.OrdinalIgnoreCase));
 
     // =========================================================================
-    // 2. 11言語パース＆ひらがな・カタカナ混入チェック
+    // 2. 12言語パース＆ひらがな・カタカナ混入チェック
     // =========================================================================
     var expectedCodes = new (string Input, AppLanguage ExpectedLang, string ExpectedCanonical)[]
     {
@@ -189,7 +189,12 @@ try
         ("pt", AppLanguage.Portuguese, "pt"),
         ("pt-BR", AppLanguage.Portuguese, "pt"),
         ("it", AppLanguage.Italian, "it"),
-        ("it-IT", AppLanguage.Italian, "it")
+        ("it-IT", AppLanguage.Italian, "it"),
+        ("tw", AppLanguage.Twi, "tw"),
+        ("tw-GH", AppLanguage.Twi, "tw"),
+        ("twi", AppLanguage.Twi, "tw"),
+        ("ak", AppLanguage.Twi, "tw"),
+        ("ak-GH", AppLanguage.Twi, "tw")
     };
 
     foreach (var (input, expLang, expCode) in expectedCodes)
@@ -214,7 +219,47 @@ try
             }
         }
     }
-    Check($"All {CliMessages.AllKeys.Count} CLI message keys exist in all 11 languages with zero kana leaks", true);
+    Check($"All {CliMessages.AllKeys.Count} CLI message keys exist in all 12 languages with zero kana leaks", true);
+
+    var jaUiEntries = LocalizationService.GetDictionaryEntries(AppLanguage.Japanese);
+    foreach (var lang in LocalizationService.AllSupportedLanguages)
+    {
+        var entries = LocalizationService.GetDictionaryEntries(lang);
+        if (entries.Count != jaUiEntries.Count)
+        {
+            throw new InvalidOperationException($"LocalizationService key count mismatch for {lang}: {entries.Count} vs {jaUiEntries.Count}");
+        }
+        foreach (var key in jaUiEntries.Keys)
+        {
+            if (!entries.TryGetValue(key, out var val) || string.IsNullOrWhiteSpace(val))
+            {
+                throw new InvalidOperationException($"Missing or empty UI translation for ({lang}, {key})");
+            }
+            if (lang != AppLanguage.Japanese && kanaRegex.IsMatch(val))
+            {
+                throw new InvalidOperationException($"Japanese kana leaked in UI dictionary ({lang}, {key}): {val}");
+            }
+        }
+    }
+    var twUiEntries = LocalizationService.GetDictionaryEntries(AppLanguage.Twi);
+    Check($"All {jaUiEntries.Count} LocalizationService keys exist in all 12 languages with UTF-8 Twi characters",
+        LocalizationService.AllSupportedLanguages.Count == 12
+        && twUiEntries["Subtitle" is var _ ? "AppSubtitle" : "AppSubtitle"].Contains('ɛ')
+        && twUiEntries["InstructionsNote"].Contains('ɔ'));
+
+    Check("Locale resolution returns Japanese only for ja locales",
+        LocalizationService.ResolveInitialLanguageFromLocale("ja") == AppLanguage.Japanese
+        && LocalizationService.ResolveInitialLanguageFromLocale("ja-JP") == AppLanguage.Japanese
+        && LocalizationService.ResolveInitialLanguageFromLocale("ja_JP.UTF-8") == AppLanguage.Japanese);
+    Check("Locale resolution returns English for all non-Japanese locales",
+        LocalizationService.ResolveInitialLanguageFromLocale("en-US") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("fr-FR") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("de-DE") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("tw-GH") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("C") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("POSIX") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale("") == AppLanguage.English
+        && LocalizationService.ResolveInitialLanguageFromLocale(null) == AppLanguage.English);
 
     // =========================================================================
     // 3. 端末 QR コード描画チェック
@@ -329,6 +374,13 @@ try
     var helpEnRes = await RunEftAsync(["--lang", "en", "--help"], childEnv);
     Check("eft --lang en --help returns 0 without kana",
         helpEnRes.ExitCode == 0 && helpEnRes.StdOut.Contains("Usage: eft") && !kanaRegex.IsMatch(helpEnRes.StdOut));
+
+    var helpTwRes = await RunEftAsync(["--lang", "tw", "--help"], childEnv);
+    Check("eft --lang tw --help returns 0 with UTF-8 Twi and zero kana",
+        helpTwRes.ExitCode == 0
+        && helpTwRes.StdOut.Contains("Sɛnea wɔde di dwuma: eft")
+        && helpTwRes.StdOut.Contains('ɔ')
+        && !kanaRegex.IsMatch(helpTwRes.StdOut));
 
     var badOptRes = await RunEftAsync(["--not-a-real-flag"], childEnv);
     Check("eft --not-a-real-flag returns exit code 2", badOptRes.ExitCode == 2);
@@ -521,7 +573,92 @@ try
             File.ReadAllBytes(Path.Combine(upDir, "sample (1).txt")).SequenceEqual(secondPayload));
     }
 
-    // 6c. config.json 非破壊チェック（--dir / --share / --lang 指定で config.json が変わらないこと）
+    // 6c. 並列アップロード（600KB x 3同時・同名ファイル重複回避・256KBバッファ＆事前領域確保）
+    {
+        var upDir = Path.Combine(tempRoot, "e2e_parallel_up");
+        var shareDir = Path.Combine(tempRoot, "e2e_parallel_share");
+        Directory.CreateDirectory(upDir);
+        Directory.CreateDirectory(shareDir);
+
+        int port = GetFreeTcpPort();
+        var bin = FindEftBinary(out bool useDotnetHost);
+        var psi = new ProcessStartInfo
+        {
+            FileName = useDotnetHost ? "dotnet" : bin,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        if (useDotnetHost) psi.ArgumentList.Add(bin);
+        foreach (var a in new[] { "--port", port.ToString(), "--dir", upDir, "--share", shareDir, "--ip", "127.0.0.1", "--lang", "tw", "--no-qr" })
+        {
+            psi.ArgumentList.Add(a);
+        }
+        foreach (var kv in childEnv) psi.Environment[kv.Key] = kv.Value;
+
+        using var proc = Process.Start(psi)!;
+        try
+        {
+            var urlTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var readTask = Task.Run(async () =>
+            {
+                while (await proc.StandardOutput.ReadLineAsync() is { } line)
+                {
+                    var m = Regex.Match(line, @"http://127\.0\.0\.1:\d+/\?[^\s]+");
+                    if (m.Success) urlTcs.TrySetResult(m.Value);
+                }
+            });
+
+            var url = await urlTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Check("Parallel test URL includes lang=tw", url.Contains("lang=tw"), url);
+            var token = Regex.Match(url, @"token=([0-9a-f]{8})").Groups[1].Value;
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var pageResp = await http.GetAsync(url);
+            var pageHtml = await pageResp.Content.ReadAsStringAsync();
+            Check("Mobile HTML includes Twi (Asante) option and translations",
+                pageResp.StatusCode == HttpStatusCode.OK
+                && pageHtml.Contains("Twi (Asante)")
+                && pageHtml.Contains("Fael a woayi:"));
+
+            byte[] MakePayload(byte seed)
+            {
+                var buf = new byte[600 * 1024];
+                for (int i = 0; i < buf.Length; i++)
+                {
+                    buf[i] = (byte)((i + seed) % 251);
+                }
+                return buf;
+            }
+
+            var payloads = new[] { MakePayload(1), MakePayload(7), MakePayload(13) };
+            var uploadTasks = payloads.Select(async payload =>
+            {
+                using var content = new ByteArrayContent(payload);
+                var resp = await http.PostAsync($"http://127.0.0.1:{port}/upload?name=parallel.bin&token={token}", content);
+                return resp.StatusCode;
+            }).ToArray();
+
+            var statuses = await Task.WhenAll(uploadTasks);
+            Check("All 3 concurrent 600KB uploads returned 200", statuses.All(s => s == HttpStatusCode.OK));
+
+            var savedFiles = Directory.GetFiles(upDir, "parallel*.bin");
+            Check("All 3 concurrent uploads saved as distinct files", savedFiles.Length == 3, $"count={savedFiles.Length}");
+            foreach (var payload in payloads)
+            {
+                bool found = savedFiles.Any(f => File.ReadAllBytes(f).SequenceEqual(payload));
+                Check($"Concurrent upload payload ({payload[0]}) matches saved file bytes", found);
+            }
+        }
+        finally
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+        }
+    }
+
+    // 6d. config.json 非破壊チェック（--dir / --share / --lang 指定で config.json が変わらないこと）
     Check("Seeded config.json was not modified by CLI runs",
         File.ReadAllText(seedConfigPath, Encoding.UTF8) == seedConfigJson);
 
