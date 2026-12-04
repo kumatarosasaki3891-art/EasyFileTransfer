@@ -8,7 +8,7 @@ Avalonia UI (.NET 10) を使用した、スマホとPC間でQRコード経由で
   - `FileTransferServer.cs`（UAC管理者権限不要の軽量HTTPサーバー、1:1使い捨てセッション認証）
   - `Models/ReceivedFileInfo.cs` / `SharedFileInfo.cs`
   - `QrCodeGenerator.cs`（SkiaSharp描画）
-  - `LocalizationService.cs`（11言語対応の多言語ローカリゼーション）
+  - `LocalizationService.cs`（12言語対応の多言語ローカリゼーション）
   を Windows 版（`EasyFileTransfer`）から直接リンク参照して共有しています。
 - **Linux ネイティブ最適化 (`StorageSettings.cs`)**:
   - 保存フォルダー: `~/Downloads/EasyFileTransfer`

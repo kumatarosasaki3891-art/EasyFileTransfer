@@ -1,6 +1,7 @@
 # EasyFileTransfer
 
 [![Releases](https://img.shields.io/github/v/release/kumatarosasaki3891-art/EasyFileTransfer?label=Linux%20%2F%20CLI%20Release&color=0284c7)](https://github.com/kumatarosasaki3891-art/EasyFileTransfer/releases)
+[![Version](https://img.shields.io/badge/Version-1.2.0-4f46e5)](https://github.com/kumatarosasaki3891-art/EasyFileTransfer/releases)
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Windows%2010%2F11-f97316)](https://apps.microsoft.com/detail/9N4G1LLL2VZP?hl=ja&gl=JP&ocid=pdpshare)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -51,19 +52,19 @@ It communicates directly within the same Wi-Fi (LAN) network, without going thro
   - A random 8-digit session token (valid for 30 minutes) is issued and tied to the IP address of the first device that connects, blocking access from other devices on the same network.
 - **In-house QR code generation (`QrCodeGenerator.cs`)**
   - Wanting to avoid adding an external QR generation library, I implemented QR code rendering (ISO/IEC 18004, Versions 1–7) using `SkiaSharp`.
-- **Support for 11 languages (`LocalizationService.cs`)**
-  - Both the PC UI and the smartphone web page can be switched between 11 languages: Japanese, English, Simplified Chinese, Korean, Traditional Chinese, Vietnamese, Spanish, German, French, Portuguese, and Italian.
+- **Support for 12 languages (`LocalizationService.cs`)**
+  - Both the PC UI and the smartphone web page can be switched between 12 languages: Japanese, English, Simplified Chinese, Korean, Traditional Chinese, Vietnamese, Spanish, German, French, Portuguese, Italian, and Twi.
 - **Windows (.NET MAUI) & Linux (Avalonia UI) & CLI (`eft`)**
   - The models and the server / QR / localization logic are shared, with separate frontends built for MAUI, Avalonia, and the terminal CLI.
 - **Headless Server / NAS CLI (`eft`)**
-  - Powered by the identical transfer server, security model, and 11-language support as the GUI, featuring half-block terminal QR rendering, single-QR bidirectional transfer, `--once`, `--timeout`, and scriptable exit codes.
+  - Powered by the identical transfer server, security model, and 12-language support as the GUI, featuring half-block terminal QR rendering, single-QR bidirectional transfer, `--once`, `--timeout`, and scriptable exit codes.
 
 ---
 
 ## How to Use
 
 1. Connect the PC and the smartphone to the **same Wi-Fi (the same network)**.
-2. Start the app on the PC (for the Linux version, install the Flatpak bundle and then launch it).
+2. Start the app on the PC (for the Linux version, install the `v1.2.0` Flatpak bundle—e.g., `flatpak install ./EasyFileTransfer-1.2.0.flatpak`—and then launch it).
 3. **To send from the smartphone → PC**
    - Open the "Receive (Smartphone → PC)" tab and scan the QR code with the smartphone's standard camera.
    - On the web page that opens, select photos or files and send them; they are saved to the destination folder on the PC (default: `Downloads/EasyFileTransfer`).
@@ -107,7 +108,7 @@ eft --once --no-qr
 | `-d, --dir <path>` | Config / `~/Downloads/EasyFileTransfer` | Destination directory for incoming files (overrides for this run only) |
 | `-s, --share <path>` | Config / `~/Downloads/EasyFileTransfer/Shared` | Shared directory for outgoing files (overrides for this run only) |
 | `--ip <addr>` | Top priority candidate | Explicitly specify local IPv4 address for URL / QR code |
-| `-l, --lang <code>` | Config / OS locale | Initial CLI & mobile page language (`ja`, `en`, `zh`, `zh-TW`, `ko`, `vi`, `es`, `de`, `fr`, `pt`, `it`) |
+| `-l, --lang <code>` | Config / OS locale | Initial CLI & mobile page language (`ja`, `en`, `zh`, `zh-TW`, `ko`, `vi`, `es`, `de`, `fr`, `pt`, `it`, `tw`) |
 | `-t, --timeout <min>` | `30` | Session lifetime in minutes (1–1440) |
 | `--once` | Off | Exit automatically after one file transfer completes |
 | `--no-qr` | Off | Print URL only without drawing a QR code (auto-enabled when piped/redirected) |
@@ -133,7 +134,7 @@ eft --once --no-qr
 | **Form factor** | CLI only | Hybrid GUI (Windows MAUI / Linux Avalonia) + CLI sharing one core |
 | **Access control** | Random URL path only | **8-character hex session token (with expiry) + first-client IP lock (1:1 protection)** |
 | **Send / Receive** | Separate `send` and `receive` commands & pages | **Both directions on one QR code & one web page** (no subcommands needed) |
-| **Languages** | English only | **11 languages** across both CLI output and smartphone web UI |
+| **Languages** | English only | **12 languages** across both CLI output and smartphone web UI |
 | **IP selection** | Interface-based selection | Scored LAN IP candidates filtering virtual NICs (WSL / Docker / VPN) + `--ip` |
 
 ### Building from Source & Single-File Binary (.NET 10 SDK)
@@ -157,6 +158,40 @@ tar czf eft-linux-x64.tar.gz -C ./publish/eft-linux-x64 eft
 
 ---
 
+## 🪟 Building Windows MSIX Packages (PowerShell Script)
+
+You can build Windows (.NET MAUI) MSIX packages using [`build-msix-easyfiletransfer.ps1`](build-msix-easyfiletransfer.ps1) at the repository root (requires `.NET 10 SDK` and the Windows App SDK workload/build tools).
+
+```powershell
+# 1. Build an unsigned Microsoft Store submission package (StoreUpload mode)
+#    Output: dist\EasyFileTransfer_1.2.0.0_x64.msix
+.\build-msix-easyfiletransfer.ps1 -Mode Store
+
+# 2. Build a self-signed Sideload package for local testing
+#    Output: dist\Sideload\EasyFileTransfer_1.2.0.0_x64.msix / EasyFileTransfer.cer
+.\build-msix-easyfiletransfer.ps1 -Mode Sideload
+
+# 3. Specify target architecture and custom output directory
+.\build-msix-easyfiletransfer.ps1 -Mode Store -Platform ARM64 -OutputDir .\out
+
+# Run via the project-folder wrapper
+.\EasyFileTransfer\build-msix.ps1 -Mode Store
+```
+
+| Option | Values (Default) | Description |
+| --- | --- | --- |
+| `-Mode` | `Store` / `Sideload` (default: `Store`) | Build an unsigned Store package or a signed local-testing Sideload package |
+| `-Configuration` | `Release` / `Debug` (default: `Release`) | Build configuration |
+| `-Platform` | `x64` / `ARM64` (default: `x64`) | Target architecture |
+| `-OutputDir` | Any path (default: `.\dist`) | Output folder for generated `.msix` packages |
+
+> **Notes**
+> - Double-clicking [`build-msix-easyfiletransfer.cmd`](build-msix-easyfiletransfer.cmd) launches an interactive menu in Windows Explorer.
+> - Signing certificates (`Package_TemporaryKey.pfx` / `Package.cer`) are excluded from the public repository for security; place your self-signed certificate at the repository root before running `-Mode Sideload`.
+> - See [STORE_PUBLISH_GUIDE.md](EasyFileTransfer/STORE_PUBLISH_GUIDE.md) for detailed submission and sideloading steps.
+
+---
+
 ## Directory Structure
 
 ```text
@@ -175,7 +210,7 @@ EasyFileTransfer/
 ├── EasyFileTransfer.Cli/              # CLI edition (eft / net10.0, zero external NuGet dependencies)
 │   ├── Services/                      # Terminal half-block QR renderer & CLI storage settings (StorageSettings)
 │   ├── CliApp.cs                      # Server lifecycle, event logging & exit code handling
-│   ├── CliMessages.cs                 # 11-language CLI messages & language code parser
+│   ├── CliMessages.cs                 # 12-language CLI messages & language code parser
 │   ├── CliOptions.cs                  # Argument parser & validation
 │   └── Program.cs                     # Entry point
 ├── tests/

@@ -1,6 +1,7 @@
 # EasyFileTransfer（簡単ファイル転送）
 
 [![Releases](https://img.shields.io/github/v/release/kumatarosasaki3891-art/EasyFileTransfer?label=Linux%20%2F%20CLI%20Release&color=0284c7)](https://github.com/kumatarosasaki3891-art/EasyFileTransfer/releases)
+[![Version](https://img.shields.io/badge/Version-1.2.0-4f46e5)](https://github.com/kumatarosasaki3891-art/EasyFileTransfer/releases)
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Windows%2010%2F11-f97316)](https://apps.microsoft.com/detail/9N4G1LLL2VZP?hl=ja&gl=JP&ocid=pdpshare)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -51,19 +52,19 @@
   - ランダムな8桁のセッショントークン（有効期限30分）を発行し、最初に接続した端末のIPアドレスに紐づけることで、同じネットワーク内の別端末からのアクセスをブロックします。
 - **QRコードの自前生成 (`QrCodeGenerator.cs`)**
   - 外部のQR生成ライブラリを増やさずに動かしたかったため、`SkiaSharp` を使って ISO/IEC 18004（Version 1〜7）のQRコード描画を実装しています。
-- **11言語対応 (`LocalizationService.cs`)**
-  - PC側UI・スマホ側Web画面ともに、日本語・英語・簡体字中国語・韓国語・繁体字中国語・ベトナム語・スペイン語・ドイツ語・フランス語・ポルトガル語・イタリア語の11言語切り替えに対応しています。
+- **12言語対応 (`LocalizationService.cs`)**
+  - PC側UI・スマホ側Web画面ともに、日本語・英語・簡体字中国語・韓国語・繁体字中国語・ベトナム語・スペイン語・ドイツ語・フランス語・ポルトガル語・イタリア語・チュイ語（Twi）の12言語切り替えに対応しています。
 - **Windows版 (.NET MAUI) & Linux版 (Avalonia UI) & CLI版 (`eft`)**
   - モデルとサーバー/QR/多言語ロジックを共有し、UI部分（MAUI / Avalonia / 端末CLI）だけをプラットフォーム・用途ごとに作っています。
 - **ヘッドレスサーバー / NAS 向け CLI 版 (`eft`)**
-  - GUI 版と同じ転送サーバー・セキュリティ・11言語エンジンを搭載し、端末の半ブロック QR 表示・1つの QR / 1画面での双方向転送・`--once`・`--timeout`・終了コードに対応しています。
+  - GUI 版と同じ転送サーバー・セキュリティ・12言語エンジンを搭載し、端末の半ブロック QR 表示・1つの QR / 1画面での双方向転送・`--once`・`--timeout`・終了コードに対応しています。
 
 ---
 
 ## 使い方
 
 1. PC とスマホを**同じ Wi-Fi（同一ネットワーク）**に接続します。
-2. PC でアプリを起動します（Linux版は `flatpak install ./EasyFileTransfer-1.1.0-v3.flatpak` でインストールしてから起動）。
+2. PC でアプリを起動します（Linux版は `flatpak install ./EasyFileTransfer-1.2.0.flatpak` でインストールしてから起動）。
 3. **スマホ → PC に送りたいとき**
    - 「受信 (スマホ → PC)」タブを開き、スマホの標準カメラでQRコードをスキャンします。
    - 開いたWeb画面で写真やファイルを選んで送信すると、PCの保存先フォルダー（初期値: `Downloads/EasyFileTransfer`）へ保存されます。
@@ -107,7 +108,7 @@ eft --once --no-qr
 | `-d, --dir <path>` | 設定値 / `~/Downloads/EasyFileTransfer` | スマホから受信したファイルの保存先（この実行中のみ上書き） |
 | `-s, --share <path>` | 設定値 / `~/Downloads/EasyFileTransfer/Shared` | スマホへ渡すファイルを置く共有フォルダー（この実行中のみ上書き） |
 | `--ip <addr>` | 候補の最優先 | 待ち受け URL / QR に使うローカル IPv4 アドレスを明示指定 |
-| `-l, --lang <code>` | 設定値 / OS言語 | 表示とスマホ側ページの初期言語（`ja`, `en`, `zh`, `zh-TW`, `ko`, `vi`, `es`, `de`, `fr`, `pt`, `it`） |
+| `-l, --lang <code>` | 設定値 / OS言語 | 表示とスマホ側ページの初期言語（`ja`, `en`, `zh`, `zh-TW`, `ko`, `vi`, `es`, `de`, `fr`, `pt`, `it`, `tw`） |
 | `-t, --timeout <min>` | `30` | セッションの有効期限（分、1〜1440） |
 | `--once` | なし | 1回のファイル転送（受信または送信）完了後に自動終了 |
 | `--no-qr` | なし | QR を描かず URL のみ表示（パイプ・リダイレクト時は自動有効） |
@@ -133,7 +134,7 @@ eft --once --no-qr
 | **形態** | CLI 専用 | GUI（Windows MAUI / Linux Avalonia）とコアを共有するハイブリッド構成 |
 | **アクセス制御** | ランダムな URL パスのみ | **8文字の16進数セッショントークン（有効期限付き）＋初回接続元IP固定（1:1保護）** |
 | **送受信の操作** | `send` と `receive` が別コマンド・別画面 | **1つの QR・1つの画面で送受信の両方向に対応**（サブコマンド不要） |
-| **対応言語** | 英語のみ | CLI 表示・スマホ側 Web ページともに **11言語対応** |
+| **対応言語** | 英語のみ | CLI 表示・スマホ側 Web ページともに **12言語対応** |
 | **IP 選択** | インターフェース指定が中心 | 仮想 NIC（WSL / Docker / VPN 等）を除いた優先度付き候補提示＋`--ip` 指定 |
 
 ### ソースからの実行・単一バイナリのビルド（.NET 10 SDK）
@@ -157,6 +158,40 @@ tar czf eft-linux-x64.tar.gz -C ./publish/eft-linux-x64 eft
 
 ---
 
+## 🪟 Windows MSIX パッケージ作成（PowerShell スクリプト）
+
+Windows 版（.NET MAUI）の MSIX パッケージは、リポジトリルートの [`build-msix-easyfiletransfer.ps1`](build-msix-easyfiletransfer.ps1) から作成できます（`.NET 10 SDK` および Windows App SDK ビルド環境が必要です）。
+
+```powershell
+# 1. Microsoft Store 申請用パッケージを作成（未署名・StoreUpload モード）
+#    出力先: dist\EasyFileTransfer_1.2.0.0_x64.msix
+.\build-msix-easyfiletransfer.ps1 -Mode Store
+
+# 2. ローカルテスト用 Sideload パッケージを作成（自己署名付き）
+#    出力先: dist\Sideload\EasyFileTransfer_1.2.0.0_x64.msix / EasyFileTransfer.cer
+.\build-msix-easyfiletransfer.ps1 -Mode Sideload
+
+# 3. プラットフォームや出力先を指定して作成
+.\build-msix-easyfiletransfer.ps1 -Mode Store -Platform ARM64 -OutputDir .\out
+
+# プロジェクトフォルダ内から実行する場合（ラッパー）
+.\EasyFileTransfer\build-msix.ps1 -Mode Store
+```
+
+| オプション | 指定値（既定値） | 内容 |
+| --- | --- | --- |
+| `-Mode` | `Store` / `Sideload`（既定: `Store`） | Store 提出用（未署名）かローカルテスト用（署名付き）かを指定 |
+| `-Configuration` | `Release` / `Debug`（既定: `Release`） | ビルド構成を指定 |
+| `-Platform` | `x64` / `ARM64`（既定: `x64`） | ターゲットアーキテクチャを指定 |
+| `-OutputDir` | 任意パス（既定: `.\dist`） | 生成された `.msix` の出力先フォルダーを指定 |
+
+> **補足**
+> - エクスプローラーから対話的に実行したい場合は [`build-msix-easyfiletransfer.cmd`](build-msix-easyfiletransfer.cmd) をダブルクリックして起動できます。
+> - 公開リポジトリにはセキュリティ上、署名用証明書（`Package_TemporaryKey.pfx` / `Package.cer`）を同梱していないため、`-Mode Sideload` を使う場合はリポジトリルートに証明書を配置してください。
+> - 詳細手順は [STORE_PUBLISH_GUIDE.md](EasyFileTransfer/STORE_PUBLISH_GUIDE.md) を参照してください。
+
+---
+
 ## ディレクトリ構成
 
 ```text
@@ -175,7 +210,7 @@ EasyFileTransfer/
 ├── EasyFileTransfer.Cli/              # CLI 版 (eft / net10.0、外部NuGet依存なし)
 │   ├── Services/                      # 端末半ブロックQR描画・CLI向け設定参照 (StorageSettings)
 │   ├── CliApp.cs                      # サーバーライフサイクル・イベント出力・終了コード制御
-│   ├── CliMessages.cs                 # 11言語 CLI メッセージ・言語コードパーサ
+│   ├── CliMessages.cs                 # 12言語 CLI メッセージ・言語コードパーサ
 │   ├── CliOptions.cs                  # 引数パーサ・バリデーション
 │   └── Program.cs                     # エントリーポイント
 ├── tests/
@@ -184,3 +219,4 @@ EasyFileTransfer/
 ├── build-msix-easyfiletransfer.cmd    # 上記スクリプトのランチャー
 ├── EasyFileTransfer.sln               # ソリューションファイル
 └── EasyFileTransfer.slnx              # XML ソリューションファイル
+```

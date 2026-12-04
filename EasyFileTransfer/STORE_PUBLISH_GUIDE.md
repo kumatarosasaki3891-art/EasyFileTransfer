@@ -56,7 +56,7 @@ Partner Center で予約された製品識別情報です（公開用に実際�
 .\EasyFileTransfer\build-msix.ps1 -Mode Store
 ```
 - **生成先**:
-  `dist\EasyFileTransfer_1.1.2.0_x64.msix`
+  `dist\EasyFileTransfer_1.2.0.0_x64.msix`
   （※ Microsoft Store の審査パイプラインへアップロードするファイルです）
 
 #### 2. ローカルテスト用ビルド (自己署名付き Sideload)
@@ -65,24 +65,24 @@ Partner Center で予約された製品識別情報です（公開用に実際�
 .\build-msix-easyfiletransfer.ps1 -Mode Sideload
 ```
 - **生成先**:
-  `dist\Sideload\EasyFileTransfer_1.1.2.0_x64.msix`
+  `dist\Sideload\EasyFileTransfer_1.2.0.0_x64.msix`
   および同フォルダ内に `EasyFileTransfer.cer`（公開証明書）が出力されます。
 - **ローカルインストール手順**:
   1. `EasyFileTransfer.cer` をダブルクリック
   2. 「証明書のインストール」をクリック
   3. 保存場所に「ローカル コンピューター」を選択
   4. 証明書ストアに「信頼されたルート証明機関」を指定して完了
-  5. `EasyFileTransfer_1.1.2.0_x64.msix` をダブルクリックしてインストール
+  5. `EasyFileTransfer_1.2.0.0_x64.msix` をダブルクリックしてインストール
 
 ---
 
-## 4. Microsoft Partner Center での申請手順 (v1.1 アップデート)
+## 4. Microsoft Partner Center での申請手順 (v1.2 アップデート)
 
 1. [Microsoft Partner Center ダッシュボード](https://partner.microsoft.com/dashboard) にサインインします。
 2. アプリ一覧から **EasyFileTransfer**（Store ID: `XXXXXXXXXXXX`）を選択し、「申請の更新」または新しい申請を開きます。
 3. **「パッケージ」ページ**:
-   - `dist\EasyFileTransfer_1.1.2.0_x64.msix` をドラッグ＆ドロップしてアップロードします。
-   - 既存の v1.0 パッケージから v1.1 へ更新されます。
+   - `dist\EasyFileTransfer_1.2.0.0_x64.msix` をドラッグ＆ドロップしてアップロードします。
+   - 既存のパッケージから v1.2 へ更新されます。
 4. **「価格と提供状況」ページ**:
    - 基本価格: **「無料」** を選択
    - アプリ内購入（アドオン）: **なし**
